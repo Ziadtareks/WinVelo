@@ -49,14 +49,14 @@ public static class Program
             return 0;
         }
 
-        bool isSelfTest = args.Contains("--self-test");
-        bool isTestMode = args.Contains("--test-mode");
-        bool isDetectAll = args.Contains("--detect-all");
+        bool isSelfTest = HasFlag(args, "--self-test");
+        bool isTestMode = HasFlag(args, "--test-mode");
+        bool isDetectAll = HasFlag(args, "--detect-all");
         // Only --real-mode changes the real system. --detect-all only reads, so it inspects the real PC by default.
         // (--self-test used to switch to real mode on its own; it now needs --real-mode like every other change.)
-        bool isRealMode = args.Contains("--real-mode") || (isDetectAll && !isTestMode);
-        bool isDryRun = args.Contains("--dry-run");
-        bool isRun = args.Contains("--run") || args.Contains("--apply") || args.Contains("--enable") || args.Contains("--disable") || args.Contains("--clean") || args.Contains("--dns") || args.Contains("--update-mode") || args.Contains("--fix") || args.Contains("--undo") || isSelfTest;
+        bool isRealMode = HasFlag(args, "--real-mode") || (isDetectAll && !isTestMode);
+        bool isDryRun = HasFlag(args, "--dry-run");
+        bool isRun = IsModifyingCommand(args);
 
         if (isRealMode)
         {
@@ -182,7 +182,7 @@ public static class Program
             shell = new FakeShellService();
         }
 
-        AppDataMigrator.Migrate();
+        if (isRealMode && isRun && !isDryRun) AppDataMigrator.Migrate();
 
         int diagIdx = Array.FindIndex(args, a => string.Equals(a, "--diagnostics", StringComparison.OrdinalIgnoreCase) || a.StartsWith("--diagnostics=", StringComparison.OrdinalIgnoreCase));
         if (diagIdx >= 0)
@@ -249,90 +249,10 @@ public static class Program
         // ---------------------------------------------------------------------
         // Crash Recovery Check: Unfinished journal sessions
         // ---------------------------------------------------------------------
-        var unfinishedSessions = journal.GetUnfinishedSessions();
-        int recoverArgIdx = Array.FindIndex(args, a => string.Equals(a, "--recover", StringComparison.OrdinalIgnoreCase));
-        string? recoverMode = (recoverArgIdx >= 0 && recoverArgIdx < args.Length - 1)
-            ? args[recoverArgIdx + 1].ToLowerInvariant()
-            : null;
-
-        if (recoverMode != null && recoverMode != "rollback" && recoverMode != "keep")
+        int? recoveryExitCode = await HandleUnfinishedSessionsAsync(args, journal, runner, isDryRun, isRun);
+        if (recoveryExitCode.HasValue)
         {
-            Console.ForegroundColor = ConsoleColor.Red;
-            Console.WriteLine($"[ERROR] Invalid recovery option '{recoverMode}'. Supported options: rollback, keep.");
-            Console.ResetColor();
-            return 1;
-        }
-
-        if (unfinishedSessions.Count > 0)
-        {
-            var touchedTweaks = unfinishedSessions
-                .SelectMany(s => s.Records)
-                .Select(r => r.TweakId)
-                .Where(id => !string.IsNullOrWhiteSpace(id))
-                .Distinct()
-                .ToList();
-            int totalActions = unfinishedSessions.Sum(s => s.Records.Count);
-
-            Console.ForegroundColor = ConsoleColor.Yellow;
-            Console.WriteLine("\n[WARNING] Unfinished session(s) detected from a previous run!");
-            Console.WriteLine($"Found {unfinishedSessions.Count} unfinished session(s) with {totalActions} action(s) touching tweak(s): [{string.Join(", ", touchedTweaks)}]");
-            Console.ResetColor();
-
-            if (string.IsNullOrEmpty(recoverMode))
-            {
-                if (Console.IsInputRedirected)
-                {
-                    Console.WriteLine("[INFO] Non-interactive console detected. Please specify --recover rollback or --recover keep.");
-                }
-                else
-                {
-                    Console.Write("Run rollback recovery? (y/n): ");
-                    string? choice = Console.ReadLine()?.Trim().ToLowerInvariant();
-                    recoverMode = (choice == "y" || choice == "yes") ? "rollback" : "keep";
-                }
-            }
-
-            if (recoverMode == "rollback")
-            {
-                if (!CheckConfirmationGate(args, "Rolling back unfinished session changes"))
-                {
-                    return 1;
-                }
-
-                Console.WriteLine("[RECOVERY] Rolling back unfinished session changes...");
-                var res = await runner.RollbackAllUnfinishedSessionsAsync();
-                if (res.Success)
-                {
-                    Console.ForegroundColor = ConsoleColor.Green;
-                    Console.WriteLine($"[RECOVERY] {res.Message}");
-                    Console.ResetColor();
-                }
-                else
-                {
-                    Console.ForegroundColor = ConsoleColor.Red;
-                    Console.WriteLine($"[RECOVERY ERROR] {res.Message}");
-                    Console.ResetColor();
-                }
-            }
-            else if (recoverMode == "keep")
-            {
-                Console.WriteLine("[RECOVERY] Marking unfinished session(s) complete without rolling back...");
-                runner.KeepAndCompleteAllUnfinishedSessions();
-                Console.WriteLine("[RECOVERY] Unfinished session(s) marked complete.");
-            }
-
-            if (args.Length <= 2 && recoverArgIdx >= 0)
-            {
-                return 0;
-            }
-        }
-        else if (recoverArgIdx >= 0)
-        {
-            Console.WriteLine("[INFO] No unfinished sessions found to recover.");
-            if (args.Length <= 2)
-            {
-                return 0;
-            }
+            return recoveryExitCode.Value;
         }
 
         // ---------------------------------------------------------------------
@@ -346,6 +266,18 @@ public static class Program
             {
                 level = parsedLvl;
             }
+
+            if (level != 1)
+            {
+                Console.WriteLine($"[ERROR] Level {level} self-test is not implemented. Supported levels: 1");
+                return 1;
+            }
+            if (isDryRun)
+            {
+                Console.WriteLine("[DRY RUN PREVIEW] Would run the HKCU round-trip self-test. No changes made.");
+                return 0;
+            }
+            if (!CheckConfirmationGate(args, "Running the HKCU round-trip self-test")) return 1;
 
             return await ExecuteSelfTestAsync(level, catalog, registry, runner, detector, restore, isTestMode, context);
         }
@@ -367,7 +299,14 @@ public static class Program
         // ---------------------------------------------------------------------
         if (args.Contains("--health-check"))
         {
-            return await ExecuteHealthCheckAsync(services, registry, args.Contains("--restore"));
+            bool repair = args.Contains("--restore");
+            if (repair && isDryRun)
+            {
+                Console.WriteLine("[DRY RUN PREVIEW] Would repair Windows servicing components. No changes made.");
+                return 0;
+            }
+            if (repair && !CheckConfirmationGate(args, "Repairing Windows servicing components")) return 1;
+            return await ExecuteHealthCheckAsync(services, registry, repair);
         }
 
         // ---------------------------------------------------------------------
@@ -419,6 +358,18 @@ public static class Program
                 Console.WriteLine($"[ERROR] None of the specified tweaks were found in catalog.");
                 Console.WriteLine($"Applied 0 of {totalRequested} — {missingCount} failed");
                 return 1;
+            }
+
+            if (isDryRun)
+            {
+                Console.WriteLine("[DRY RUN PREVIEW] No changes will be made:");
+                foreach (var preview in dryRun.GeneratePreview(targetTweaks, args.Contains("--undo")))
+                {
+                    Console.WriteLine($"[{preview.Risk}] {preview.TweakId}");
+                    foreach (var action in preview.Actions)
+                        Console.WriteLine($"  {action.ActionType} {action.Target}: {action.Operation} -> {action.ProposedState}");
+                }
+                return missingCount == 0 ? 0 : 1;
             }
 
             if (args.Contains("--undo"))
@@ -499,6 +450,12 @@ public static class Program
             }
 
             bool isDisable = args.Contains("--disable");
+            if (isDryRun || !isRun)
+            {
+                Console.WriteLine($"[DRY RUN PREVIEW] Would {(isDisable ? "disable" : "enable")} feature: {targetFeature.Key}. No changes made.");
+                return 0;
+            }
+            if (!CheckConfirmationGate(args, $"Changing feature {targetFeature.Key}")) return 1;
             if (isDisable)
             {
                 Console.WriteLine($"[EXECUTE] Disabling feature: {targetFeature.Key} ({targetFeature.Name})...");
@@ -525,6 +482,12 @@ public static class Program
                 ? new[] { "UserTemp", "WindowsTemp", "UpdateCache", "CrashDumps" }
                 : new[] { category };
 
+            if (isDryRun)
+            {
+                Console.WriteLine($"[DRY RUN PREVIEW] Would clean: {string.Join(", ", cats)}. No files deleted.");
+                return 0;
+            }
+            if (!CheckConfirmationGate(args, $"Cleaning {string.Join(", ", cats)}")) return 1;
             Console.WriteLine($"[EXECUTE] Cleaning categories: {string.Join(", ", cats)}...");
             var cleanResult = await cleanerService.CleanCategoriesAsync(cats);
             Console.WriteLine($"[RESULT] {cleanResult.FormattedSummary}");
@@ -548,6 +511,12 @@ public static class Program
                 return 1;
             }
 
+            if (isDryRun)
+            {
+                Console.WriteLine($"[DRY RUN PREVIEW] Would set DNS to {provider.Name}. No changes made.");
+                return 0;
+            }
+            if (!CheckConfirmationGate(args, $"Changing DNS to {provider.Name}")) return 1;
             Console.WriteLine($"[EXECUTE] Setting DNS to {provider.Name} ({provider.PrimaryDns}, {provider.SecondaryDns})...");
             bool success = await dnsService.ApplyDnsAsync(provider);
             Console.WriteLine($"[RESULT] {(success ? "Success" : "Failed")}");
@@ -559,13 +528,19 @@ public static class Program
         if (updateIdx >= 0 && updateIdx < args.Length - 1)
         {
             string modeStr = args[updateIdx + 1];
-            if (!Enum.TryParse<UpdateProfileMode>(modeStr, true, out var mode))
+            if (!Enum.TryParse<UpdateProfileMode>(modeStr, true, out var mode) || !Enum.IsDefined(mode))
             {
                 Console.WriteLine($"[ERROR] Invalid update mode: {modeStr}. Choose Default, Security, or DisableAll.");
                 return 1;
             }
 
             IUpdateModeService updateService = new UpdateModeService(registry, services, tasks);
+            if (isDryRun)
+            {
+                Console.WriteLine($"[DRY RUN PREVIEW] Would set update mode to {mode}. No changes made.");
+                return 0;
+            }
+            if (!CheckConfirmationGate(args, $"Changing Windows Update mode to {mode}")) return 1;
             Console.WriteLine($"[EXECUTE] Applying update mode: {mode}...");
             var report = await updateService.ApplyModeAsync(mode, opRunner);
             Console.WriteLine($"[RESULT] {report.Summary}");
@@ -578,6 +553,17 @@ public static class Program
         {
             string fixId = args[fixIdx + 1];
             IFixService fixService = new FixService(shell);
+            if (!fixService.GetAvailableFixes().Any(f => f.Id.Equals(fixId, StringComparison.OrdinalIgnoreCase)))
+            {
+                Console.WriteLine($"[ERROR] Fix not found: {fixId}");
+                return 1;
+            }
+            if (isDryRun)
+            {
+                Console.WriteLine($"[DRY RUN PREVIEW] Would run fix {fixId}. No changes made.");
+                return 0;
+            }
+            if (!CheckConfirmationGate(args, $"Running system fix {fixId}")) return 1;
             Console.WriteLine($"[EXECUTE] Running system fix: {fixId}...");
             var report = await fixService.RunFixAsync(fixId, opRunner);
             Console.WriteLine($"[RESULT] {report.Summary}");
@@ -677,6 +663,195 @@ public static class Program
         return 0;
     }
 
+    private static bool HasFlag(string[] args, string flag) =>
+        args.Any(a => string.Equals(a, flag, StringComparison.OrdinalIgnoreCase));
+
+    public static bool IsModifyingCommand(string[] args) =>
+        HasFlag(args, "--run") ||
+        HasFlag(args, "--apply") ||
+        HasFlag(args, "--tweak") ||
+        HasFlag(args, "--tweaks") ||
+        HasFlag(args, "--recover") ||
+        HasFlag(args, "--enable") ||
+        HasFlag(args, "--disable") ||
+        HasFlag(args, "--clean") ||
+        HasFlag(args, "--dns") ||
+        HasFlag(args, "--update-mode") ||
+        HasFlag(args, "--fix") ||
+        HasFlag(args, "--undo") ||
+        HasFlag(args, "--restore") ||
+        HasFlag(args, "--self-test");
+
+    private static bool HasPrimaryCommand(string[] args) =>
+        HasFlag(args, "--self-test") ||
+        HasFlag(args, "--detect-all") ||
+        HasFlag(args, "--health-check") ||
+        HasFlag(args, "--preset") ||
+        HasFlag(args, "-p") ||
+        HasFlag(args, "--tweak") ||
+        HasFlag(args, "--tweaks") ||
+        HasFlag(args, "--feature") ||
+        HasFlag(args, "--clean") ||
+        HasFlag(args, "--dns") ||
+        HasFlag(args, "--update-mode") ||
+        HasFlag(args, "--fix") ||
+        HasFlag(args, "--config");
+
+    public static async Task<int?> HandleUnfinishedSessionsAsync(
+        string[] args,
+        RollbackJournalManager journal,
+        TweakRunner runner,
+        bool isDryRun,
+        bool isRun,
+        bool? isInputRedirected = null)
+    {
+        var unfinishedSessions = journal.GetUnfinishedSessions();
+        int recoverArgIdx = Array.FindIndex(args, a => string.Equals(a, "--recover", StringComparison.OrdinalIgnoreCase));
+        string? recoverMode = (recoverArgIdx >= 0 && recoverArgIdx < args.Length - 1 && !args[recoverArgIdx + 1].StartsWith("-", StringComparison.Ordinal))
+            ? args[recoverArgIdx + 1].ToLowerInvariant()
+            : null;
+        bool isStandaloneRecover = recoverArgIdx >= 0 && !HasPrimaryCommand(args);
+
+        if (recoverMode != null && recoverMode != "rollback" && recoverMode != "keep")
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"[ERROR] Invalid recovery option '{recoverMode}'. Supported options: rollback, keep.");
+            Console.ResetColor();
+            return 1;
+        }
+
+        if (unfinishedSessions.Count > 0 && isDryRun && recoverArgIdx >= 0)
+        {
+            var orderedSessions = unfinishedSessions.OrderByDescending(s => s.StartedAtUtc).ToList();
+            var touchedTweaks = orderedSessions
+                .SelectMany(s => s.Records)
+                .Select(r => r.TweakId)
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            int totalActions = orderedSessions.Sum(s => s.Records.Count);
+            int pendingActions = orderedSessions.Sum(s => s.Records.Count(r => !r.IsReverted));
+
+            Console.WriteLine("\n[DRY RUN PREVIEW] Unfinished session recovery — no changes will be made:");
+            Console.WriteLine($"Found {orderedSessions.Count} unfinished session(s) with {pendingActions} pending action(s) ({totalActions} total recorded) touching tweak(s): [{string.Join(", ", touchedTweaks)}]");
+
+            foreach (var session in orderedSessions)
+            {
+                var pendingRecords = session.Records
+                    .Where(r => !r.IsReverted)
+                    .OrderByDescending(r => r.AppliedAtUtc)
+                    .ThenByDescending(r => r.ActionIndex)
+                    .ToList();
+
+                string plannedOperation = recoverMode switch
+                {
+                    "rollback" => $"Would roll back {pendingRecords.Count} pending action(s) and mark session complete",
+                    "keep" => "Would keep current system state and mark session complete without rolling back",
+                    _ => $"Would require recovery choice (--recover rollback or --recover keep) for {pendingRecords.Count} pending action(s)"
+                };
+
+                Console.WriteLine($"  Session {session.SessionId} (Started: {session.StartedAtUtc:yyyy-MM-dd HH:mm:ss} UTC): {plannedOperation}");
+                if (recoverMode != "keep")
+                {
+                    foreach (var record in pendingRecords)
+                    {
+                        Console.WriteLine($"    - [{record.ActionType}] {record.TargetIdentifier} (Tweak: {record.TweakId})");
+                    }
+                }
+            }
+
+            return isStandaloneRecover ? 0 : null;
+        }
+
+        if (unfinishedSessions.Count > 0 && !isDryRun && (isRun || recoverArgIdx >= 0))
+        {
+            var touchedTweaks = unfinishedSessions
+                .SelectMany(s => s.Records)
+                .Select(r => r.TweakId)
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            int totalActions = unfinishedSessions.Sum(s => s.Records.Count);
+
+            Console.ForegroundColor = ConsoleColor.Yellow;
+            Console.WriteLine("\n[WARNING] Unfinished session(s) detected from a previous run!");
+            Console.WriteLine($"Found {unfinishedSessions.Count} unfinished session(s) with {totalActions} action(s) touching tweak(s): [{string.Join(", ", touchedTweaks)}]");
+            Console.ResetColor();
+
+            if (string.IsNullOrEmpty(recoverMode))
+            {
+                bool inputRedirected = isInputRedirected ?? Console.IsInputRedirected;
+                if (inputRedirected)
+                {
+                    Console.WriteLine("[INFO] Non-interactive console detected. Please specify --recover rollback or --recover keep.");
+                }
+                else
+                {
+                    Console.Write("Run rollback recovery? (y/n): ");
+                    string? choice = Console.ReadLine()?.Trim().ToLowerInvariant();
+                    recoverMode = (choice == "y" || choice == "yes") ? "rollback" : "keep";
+                }
+            }
+
+            if (recoverMode == "rollback")
+            {
+                if (!CheckConfirmationGate(args, "Rolling back unfinished session changes"))
+                {
+                    return 1;
+                }
+
+                Console.WriteLine("[RECOVERY] Rolling back unfinished session changes...");
+                var res = await runner.RollbackAllUnfinishedSessionsAsync();
+                if (res.Success)
+                {
+                    Console.ForegroundColor = ConsoleColor.Green;
+                    Console.WriteLine($"[RECOVERY] {res.Message}");
+                    Console.ResetColor();
+                }
+                else
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.WriteLine($"[RECOVERY ERROR] {res.Message}");
+                    Console.ResetColor();
+                    return 1;
+                }
+            }
+            else if (recoverMode == "keep")
+            {
+                Console.WriteLine("[RECOVERY] Marking unfinished session(s) complete without rolling back...");
+                runner.KeepAndCompleteAllUnfinishedSessions();
+                Console.WriteLine("[RECOVERY] Unfinished session(s) marked complete.");
+            }
+            else
+            {
+                return 1;
+            }
+
+            if (isStandaloneRecover)
+            {
+                return 0;
+            }
+        }
+        else if (recoverArgIdx >= 0)
+        {
+            if (isDryRun)
+            {
+                Console.WriteLine("[DRY RUN PREVIEW] No unfinished sessions found to recover. No changes would be made.");
+            }
+            else
+            {
+                Console.WriteLine("[INFO] No unfinished sessions found to recover.");
+            }
+
+            if (isStandaloneRecover)
+            {
+                return 0;
+            }
+        }
+
+        return null;
+    }
+
     private static List<TweakDefinition> AppliedTweaks(IEnumerable<TweakDefinition> tweaks, BatchExecutionReport report)
     {
         var applied = new HashSet<string>(report.Results.Where(r => r.Status == TweakExecutionStatus.Applied).Select(r => r.TweakId), StringComparer.OrdinalIgnoreCase);
@@ -689,7 +864,7 @@ public static class Program
     /// </summary>
     private static void FinishShellChanges(IEnumerable<TweakDefinition> changed, Core.Engine.ExecutionContext context)
     {
-        if (TestModeManager.IsTestMode) return;
+        if (context.IsDryRun || TestModeManager.IsTestMode) return;
         var list = changed.ToList();
         if (list.Count == 0) return;
         try
@@ -716,10 +891,6 @@ public static class Program
         bool isTestMode,
         Core.Engine.ExecutionContext context)
     {
-        string testJournalDir = Path.Combine(Path.GetTempPath(), "WinVelo_SelfTest_" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(testJournalDir);
-        context.Journal = new RollbackJournalManager(testJournalDir);
-
         Console.WriteLine("\n==========================================================");
         Console.WriteLine($"   WinVelo Host Self-Test Engine — Level {level}             ");
         Console.WriteLine("==========================================================");
@@ -786,55 +957,34 @@ public static class Program
                 string valName = a.ValueName ?? string.Empty;
                 bool exists = registry.ValueExists(hive, key, valName);
                 object? val = exists ? registry.GetValue(hive, key, valName) : null;
-                return (Hive: hive, Key: key, ValueName: valName, Existed: exists, Value: val, Data: a.Data);
+                string? kind = exists ? registry.GetValueKind(hive, key, valName) : null;
+                return (Hive: hive, Key: key, ValueName: valName, Existed: exists, Value: val, Kind: kind);
             }).ToList();
 
-            bool wasActiveInitially = await detector.IsTweakActiveAsync(tweak, useCache: false);
-
-            // If it's already active, undo first so we can verify apply
-            if (wasActiveInitially)
+            // A distinct journal identity preserves the self-test's starting state without undoing
+            // a user's earlier WinVelo session. Keep it in the normal journal for crash recovery.
+            var testTweak = new TweakDefinition
             {
-                await runner.UndoTweakAsync(tweak);
-                detector.InvalidateCache(tweak.Id);
-            }
+                Id = $"self-test.{Guid.NewGuid():N}.{tweak.Id}", Name = tweak.Name, Category = tweak.Category,
+                Risk = tweak.Risk, Windows = tweak.Windows, Apply = tweak.Apply, Undo = tweak.Undo, Detect = tweak.Detect
+            };
 
             // 2. Apply tweak
-            await runner.ApplyBatchAsync(new[] { tweak });
+            var applyReport = await runner.ApplyBatchAsync(new[] { testTweak });
             detector.InvalidateCache(tweak.Id);
 
             // 3. Verify Apply: check detector and registry values
-            bool applyVerified = await detector.IsTweakActiveAsync(tweak, useCache: false);
-            foreach (var a in tweak.Apply)
-            {
-                string hive = a.Hive ?? "HKCU";
-                string key = a.Key ?? string.Empty;
-                string valName = a.ValueName ?? string.Empty;
-                if (!registry.ValueExists(hive, key, valName))
-                {
-                    applyVerified = false;
-                    break;
-                }
-                object? curVal = registry.GetValue(hive, key, valName);
-                if (!CompareRegistryValue(curVal, a.Data))
-                {
-                    applyVerified = false;
-                    break;
-                }
-            }
+            bool applyVerified = applyReport.FailedCount == 0 && await detector.IsTweakActiveAsync(tweak, useCache: false);
 
             // 4. Undo tweak
-            await runner.UndoTweakAsync(tweak);
+            var undo = await runner.UndoTweakAsync(testTweak);
             detector.InvalidateCache(tweak.Id);
 
-            // 5. Verify Undo: check inactive via authentic state detector
-            bool undoVerified = !await detector.IsTweakActiveAsync(tweak, useCache: false);
-
-            // 6. If it was active originally on host, restore it back to original active state
-            if (wasActiveInitially)
-            {
-                await runner.ApplyBatchAsync(new[] { tweak });
-                detector.InvalidateCache(tweak.Id);
-            }
+            // Verify the exact original values and kinds, including settings already active before the test.
+            bool undoVerified = undo.Success && snapshot.All(original =>
+                registry.ValueExists(original.Hive, original.Key, original.ValueName) == original.Existed &&
+                (!original.Existed || (registry.GetValueKind(original.Hive, original.Key, original.ValueName) == original.Kind &&
+                    JsonSerializer.Serialize(registry.GetValue(original.Hive, original.Key, original.ValueName)) == JsonSerializer.Serialize(original.Value))));
 
             bool passed = applyVerified && undoVerified;
             if (passed)
@@ -863,16 +1013,16 @@ public static class Program
             });
         }
 
-        // Step 3: Print Table and Export to self-test-results.md
+        // Step 3: Print Table and Export to mode-isolated Reports/self-test-results.md
         Console.WriteLine("\n[3/3] Generating summary report and writing self-test-results.md...");
         PrintSummaryTable(results);
-        WriteMarkdownReport(results, level);
+        string reportPath = WriteMarkdownReport(results, level);
 
         int passCount = results.Count(r => r.Passed);
         int failCount = results.Count(r => !r.Passed);
 
         Console.WriteLine($"\nSelf-Test Complete: {passCount} passed, {failCount} failed.");
-        Console.WriteLine("Full markdown report saved to: self-test-results.md\n");
+        Console.WriteLine($"Full markdown report saved to: {reportPath}\n");
 
         return failCount == 0 ? 0 : 1;
     }
@@ -895,12 +1045,16 @@ public static class Program
         Console.WriteLine(new string('=', 100));
     }
 
-    private static void WriteMarkdownReport(List<SelfTestReportItem> results, int level)
+    public static string WriteMarkdownReport(List<SelfTestReportItem> results, int level)
     {
         int passCount = results.Count(r => r.Passed);
         int failCount = results.Count(r => !r.Passed);
 
-        using var sw = new StreamWriter("self-test-results.md", false, System.Text.Encoding.UTF8);
+        string reportsDir = Path.Combine(WinVeloStoragePaths.GetStorageRoot(TestModeManager.IsTestMode), "Reports");
+        Directory.CreateDirectory(reportsDir);
+        string reportPath = Path.Combine(reportsDir, "self-test-results.md");
+
+        using var sw = new StreamWriter(reportPath, false, System.Text.Encoding.UTF8);
         sw.WriteLine("# WinVelo Host Self-Test Report");
         sw.WriteLine();
         sw.WriteLine($"- **Execution Date**: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC");
@@ -926,6 +1080,7 @@ public static class Program
         sw.WriteLine();
         sw.WriteLine("---");
         sw.WriteLine("*Report automatically generated by WinVelo CLI Self-Test Engine.*");
+        return reportPath;
     }
 
     private static bool CompareValues(object? val1, object? val2)
@@ -944,26 +1099,6 @@ public static class Program
         return string.Equals(val1.ToString(), val2.ToString(), StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool CompareRegistryValue(object? actual, JsonElement? expected)
-    {
-        if (actual == null && expected == null) return true;
-        if (actual == null || expected == null) return false;
-
-        if (expected.Value.ValueKind == JsonValueKind.Number)
-        {
-            long expNum = expected.Value.GetInt64();
-            if (actual is int actInt) return actInt == expNum;
-            if (actual is long actLong) return actLong == expNum;
-            if (long.TryParse(actual.ToString(), out long parsed)) return parsed == expNum;
-        }
-        else if (expected.Value.ValueKind == JsonValueKind.String)
-        {
-            string? expStr = expected.Value.GetString();
-            return string.Equals(actual.ToString(), expStr, StringComparison.OrdinalIgnoreCase);
-        }
-        return string.Equals(actual.ToString(), expected.ToString(), StringComparison.OrdinalIgnoreCase);
-    }
-
     private static async Task<int> ExecuteDetectAllAsync(
         List<TweakDefinition> catalog,
         StateDetector detector,
@@ -976,18 +1111,7 @@ public static class Program
         Console.WriteLine("=======================================================");
         Console.WriteLine($"Scanning host machine state for all {catalog.Count} tweaks in catalog...\n");
 
-        string rootDir = AppContext.BaseDirectory;
-        string verifyDir = Path.Combine(rootDir, "verify");
-        string? parent = rootDir;
-        while (parent != null)
-        {
-            if (File.Exists(Path.Combine(parent, "WinVelo.sln")))
-            {
-                verifyDir = Path.Combine(parent, "verify");
-                break;
-            }
-            parent = Directory.GetParent(parent)?.FullName;
-        }
+        string verifyDir = Path.Combine(WinVeloStoragePaths.GetStorageRoot(TestModeManager.IsTestMode), "Reports");
 
         if (!Directory.Exists(verifyDir))
         {
@@ -1107,7 +1231,7 @@ public static class Program
         var targetTweaks = catalog.Where(t => keySet.Contains(t.Id)).ToList();
         Console.WriteLine($"[INFO] Preset '{matchedPreset.Name}' ({matchedPreset.Id}) matched {targetTweaks.Count} of {matchedPreset.TweakIds.Count} configured tweaks.");
 
-        if (isRun)
+        if (isRun && !isDryRun)
         {
             if (!CheckConfirmationGate(args, $"Applying preset '{matchedPreset.Name}' ({targetTweaks.Count} tweaks)"))
             {
@@ -1142,25 +1266,15 @@ public static class Program
             return report.FailedCount == 0 ? 0 : 1;
         }
 
-        string rootDir = AppContext.BaseDirectory;
-        string verifyDir = Path.Combine(rootDir, "verify");
-        string? parent = rootDir;
-        while (parent != null)
-        {
-            if (File.Exists(Path.Combine(parent, "WinVelo.sln")))
-            {
-                verifyDir = Path.Combine(parent, "verify");
-                break;
-            }
-            parent = Directory.GetParent(parent)?.FullName;
-        }
+        string verifyDir = Path.Combine(WinVeloStoragePaths.GetStorageRoot(TestModeManager.IsTestMode), "Reports");
 
         if (!Directory.Exists(verifyDir))
         {
             Directory.CreateDirectory(verifyDir);
         }
 
-        string dryRunReportPath = Path.Combine(verifyDir, $"dryrun-{presetName.ToLowerInvariant()}.md");
+        string safePresetId = string.Concat(matchedPreset.Id.Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' ? c : '_'));
+        string dryRunReportPath = Path.Combine(verifyDir, $"dryrun-{safePresetId}.md");
 
         var previews = dryRun.GeneratePreview(targetTweaks);
 

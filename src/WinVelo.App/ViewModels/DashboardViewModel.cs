@@ -671,7 +671,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
                 {
                     if (card != null) card.StatusMessage = LocalizationManager.T("Cancelled by user.");
                     GlobalStatusMessage = LocalizationManager.T("Operation cancelled.");
-                });
+                },
+                excludedTweaks: excludedTweaks);
             return;
         }
 
@@ -1437,7 +1438,6 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
             ConfiguredSettingsDetailText = LocalizationManager.T("{0} of {1} settings configured", assessment.AppliedCount, assessment.TotalScoredCount);
             ConfiguredSettingsStatusText = LocalizationManager.T("{0} active", assessment.AppliedCount);
             ConfiguredSettingsBrush = "#10B981";
-            AppliedTweaksSummaryText = LocalizationManager.T("{0} tweaks applied by WinVelo", assessment.AppliedCount);
 
             if (assessment.TailoredRecommendationNotes.Count > 0)
             {

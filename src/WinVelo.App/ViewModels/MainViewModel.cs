@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
+using System.Net.Http;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
@@ -15,6 +16,7 @@ using WinVelo.Core.Interfaces;
 using WinVelo.Core.Models;
 using WinVelo.Core.Operations;
 using WinVelo.Core.Safety;
+using WinVelo.Core.Updates;
 using WinVelo.Modules.Tweaks;
 using WinVelo.Platform;
 using Wpf.Ui.Appearance;
@@ -157,7 +159,9 @@ public sealed partial class MainViewModel : ObservableObject
         ISystemRestoreService? restoreService = null,
         FirstRunWizardViewModel? wizardVM = null,
         UnifiedExecutionDialogViewModel? executionDialogVM = null,
-        SettingsViewModel? settingsVM = null)
+        SettingsViewModel? settingsVM = null,
+        IUpdateChecker? updateChecker = null,
+        IShellService? shell = null)
     {
         DashboardVM = dashboardVM;
         InstallVM = installVM;
@@ -172,12 +176,16 @@ public sealed partial class MainViewModel : ObservableObject
         _appSettings = appSettings ?? new AppSettingsService();
         var resSvc = restoreService ?? new NullRestoreService();
         ExecutionDialogVM = executionDialogVM ?? new UnifiedExecutionDialogViewModel(tweakService, null, activityTracker);
-        ToolsVM = toolsVM ?? new ToolsViewModel(startupVM, updatesVM, configVM, toolboxVM, resSvc);
+        ToolsVM = toolsVM ?? new ToolsViewModel(startupVM, updatesVM, configVM, toolboxVM, resSvc, tweakService, shell);
         HistoryVM = historyVM ?? new HistoryViewModel(tweakService, resSvc, null, ExecutionDialogVM);
         WizardVM = wizardVM ?? new FirstRunWizardViewModel(resSvc, _appSettings);
         WizardVM.WizardCompleted += OnWizardCompleted;
 
-        SettingsVM = settingsVM ?? new SettingsViewModel(_appSettings, tweaksVM);
+        SettingsVM = settingsVM ?? new SettingsViewModel(
+            _appSettings,
+            tweaksVM,
+            updateChecker ?? new GitHubUpdateChecker(new HttpClient { Timeout = TimeSpan.FromSeconds(15) }),
+            shell);
         SettingsVM.RequestOpenWizard = OpenFirstRunWizard;
 
         var userSettings = _appSettings.GetSettings();
@@ -244,13 +252,17 @@ public sealed partial class MainViewModel : ObservableObject
         {
             TweaksVM.SetSearchQuery(value);
         }
-        else if (ActiveTab == "Install")
+        else if (ActiveTab is "Apps" or "Install")
         {
             InstallVM.SetSearchQuery(value);
         }
-        else if (ActiveTab == "Startup")
+        else if (ActiveTab == "Startup" || (ActiveTab == "Tools" && ToolsVM.ActiveTool == "Startup"))
         {
             StartupVM.SearchText = value;
+        }
+        else if (ActiveTab == "Tools" && ToolsVM.ActiveTool == "Features")
+        {
+            ConfigVM.SetSearchQuery(value);
         }
     }
 
@@ -339,6 +351,11 @@ public sealed partial class MainViewModel : ObservableObject
                 ToolsVM.SelectTool("RestorePoints");
                 CurrentPage = ToolsVM;
                 break;
+            case "PowerPlan" or "Power":
+                ActiveTab = "Tools";
+                ToolsVM.SelectTool("PowerPlan");
+                CurrentPage = ToolsVM;
+                break;
             default:
                 ActiveTab = "Home";
                 CurrentPage = DashboardVM;
@@ -368,7 +385,7 @@ public sealed partial class MainViewModel : ObservableObject
                 {
                     await TweaksVM.RefreshActiveStatesAsync();
                 }
-                else if (ActiveTab == "Startup")
+                else if (ActiveTab == "Startup" || (ActiveTab == "Tools" && ToolsVM.ActiveTool == "Startup"))
                 {
                     await StartupVM.RefreshStatesSilentAsync();
                 }
@@ -465,7 +482,7 @@ public sealed partial class MainViewModel : ObservableObject
         _allPaletteItems.Add(new PaletteItem { Title = "History", Subtitle = "Review journal sessions, rollback tweaks, and restore points", Category = "Page", IconSymbol = "Clock24", ActionToExecute = () => SwitchTab("History") });
         _allPaletteItems.Add(new PaletteItem { Title = "First-Run Setup Wizard", Subtitle = "Configure WinVelo catalog mode and verify system restore", Category = "Settings", IconSymbol = "Settings24", ActionToExecute = OpenFirstRunWizard });
 
-        // 8 Integrated Tools
+        // 9 Integrated Tools
         _allPaletteItems.Add(new PaletteItem { Title = "Startup Apps Manager", Subtitle = "Control Windows boot applications and startup impact", Category = "Tool", IconSymbol = "Rocket24", ActionToExecute = () => SwitchTab("Startup") });
         _allPaletteItems.Add(new PaletteItem { Title = "Windows Services", Subtitle = "Inspect and manage background services safely", Category = "Tool", IconSymbol = "Settings24", ActionToExecute = () => SwitchTab("Services") });
         _allPaletteItems.Add(new PaletteItem { Title = "Safe Cache Cleaner", Subtitle = "Clean safe temporary folders and update caches", Category = "Tool", IconSymbol = "Broom24", ActionToExecute = () => SwitchTab("Cleaner") });
@@ -474,19 +491,20 @@ public sealed partial class MainViewModel : ObservableObject
         _allPaletteItems.Add(new PaletteItem { Title = "Windows Updates Modes", Subtitle = "Configure Default, Recommended, or Suspended updates", Category = "Tool", IconSymbol = "ArrowSync24", ActionToExecute = () => SwitchTab("Updates") });
         _allPaletteItems.Add(new PaletteItem { Title = "Optional Features", Subtitle = "Enable or disable optional system components (WSL, Hyper-V)", Category = "Tool", IconSymbol = "AppsListDetail24", ActionToExecute = () => SwitchTab("Features") });
         _allPaletteItems.Add(new PaletteItem { Title = "Restore Points", Subtitle = "Windows System Protection checkpoints", Category = "Tool", IconSymbol = "ShieldCheckmark24", ActionToExecute = () => SwitchTab("RestorePoints") });
+        _allPaletteItems.Add(new PaletteItem { Title = "Power Plan", Subtitle = "Apply Ultimate Performance or return to Balanced power plan", Category = "Tool", IconSymbol = "Flash24", ActionToExecute = () => SwitchTab("PowerPlan") });
 
         // Tweak Categories
-        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("All Tweaks"), Subtitle = LocalizationManager.T("View all system tweaks"), Category = LocalizationManager.T("Category"), ActionToExecute = () => NavigateCategory(LocalizationManager.T("All")) });
-        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Essential Tweaks"), Subtitle = LocalizationManager.T("Core safe optimizations"), Category = LocalizationManager.T("Category"), ActionToExecute = () => NavigateCategory(LocalizationManager.T("Essential")) });
-        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Privacy & Telemetry"), Subtitle = LocalizationManager.T("Disable telemetry and tracking"), Category = LocalizationManager.T("Category"), ActionToExecute = () => NavigateCategory(LocalizationManager.T("Privacy")) });
-        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Performance Tweaks"), Subtitle = LocalizationManager.T("System speed and memory optimizations"), Category = LocalizationManager.T("Category"), ActionToExecute = () => NavigateCategory(LocalizationManager.T("Performance")) });
-        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Customize UI"), Subtitle = LocalizationManager.T("Taskbar, Explorer and desktop style"), Category = LocalizationManager.T("Category"), ActionToExecute = () => NavigateCategory(LocalizationManager.T("Customize UI")) });
-        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Advanced / Caution"), Subtitle = LocalizationManager.T("Deep optimizations and power user tweaks"), Category = LocalizationManager.T("Category"), ActionToExecute = () => NavigateCategory(LocalizationManager.T("Advanced")) });
+        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("All Tweaks"), Subtitle = LocalizationManager.T("View all system tweaks"), Category = LocalizationManager.T("Category"), ActionToExecute = () => NavigateCategory("All") });
+        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Essential Tweaks"), Subtitle = LocalizationManager.T("Core safe optimizations"), Category = LocalizationManager.T("Category"), ActionToExecute = () => NavigateCategory("Essential") });
+        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Privacy & Telemetry"), Subtitle = LocalizationManager.T("Disable telemetry and tracking"), Category = LocalizationManager.T("Category"), ActionToExecute = () => NavigateCategory("Privacy") });
+        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Performance Tweaks"), Subtitle = LocalizationManager.T("System speed and memory optimizations"), Category = LocalizationManager.T("Category"), ActionToExecute = () => NavigateCategory("Performance") });
+        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Customize UI"), Subtitle = LocalizationManager.T("Taskbar, Explorer and desktop style"), Category = LocalizationManager.T("Category"), ActionToExecute = () => NavigateCategory("Customize UI") });
+        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Advanced / Caution"), Subtitle = LocalizationManager.T("Deep optimizations and power user tweaks"), Category = LocalizationManager.T("Category"), ActionToExecute = () => NavigateCategory("Advanced") });
 
         // Quick Actions
         _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Undo All WinVelo Changes"), Subtitle = LocalizationManager.T("Revert all active changes recorded in the journal"), Category = LocalizationManager.T("Action"), ActionToExecute = () => _ = HistoryVM.UndoAllChangesAsync() });
-        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Standard Preset"), Subtitle = LocalizationManager.T("Select recommended desktop tweaks"), Category = LocalizationManager.T("Action"), ActionToExecute = () => TweaksVM.ApplyPreset(LocalizationManager.T("Standard")) });
-        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Minimal Preset"), Subtitle = LocalizationManager.T("Select essential telemetry reductions"), Category = LocalizationManager.T("Action"), ActionToExecute = () => TweaksVM.ApplyPreset(LocalizationManager.T("Minimal")) });
+        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Standard Preset"), Subtitle = LocalizationManager.T("Select recommended desktop tweaks"), Category = LocalizationManager.T("Action"), ActionToExecute = () => TweaksVM.ApplyPreset("Standard") });
+        _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Minimal Preset"), Subtitle = LocalizationManager.T("Select essential telemetry reductions"), Category = LocalizationManager.T("Action"), ActionToExecute = () => TweaksVM.ApplyPreset("Minimal") });
         _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Clear Selection"), Subtitle = LocalizationManager.T("Deselect all tweaks"), Category = LocalizationManager.T("Action"), ActionToExecute = () => TweaksVM.ClearSelection() });
         _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Create Restore Point"), Subtitle = LocalizationManager.T("Create a Windows System Restore point"), Category = LocalizationManager.T("Action"), ActionToExecute = () => _ = TweaksVM.CreateRestorePointAsync() });
         _allPaletteItems.Add(new PaletteItem { Title = LocalizationManager.T("Re-Scan System"), Subtitle = LocalizationManager.T("Detect currently active tweaks on this PC"), Category = LocalizationManager.T("Action"), ActionToExecute = () => _ = TweaksVM.RescanSystemAsync() });
@@ -556,7 +574,12 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (_tweakService != null)
         {
-            await _tweakService.RollbackAllUnfinishedSessionsAsync();
+            var result = await Task.Run(() => _tweakService.RollbackAllUnfinishedSessionsAsync());
+            if (!result.Success)
+            {
+                RecoveryDialogMessage = result.Message ?? LocalizationManager.T("Some actions could not be reverted");
+                return;
+            }
             if (TweaksVM != null)
             {
                 await TweaksVM.RescanSystemAsync();

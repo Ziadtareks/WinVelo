@@ -47,7 +47,7 @@ public interface ITweakService
     BackupManager BackupManager { get; }
     IReadOnlyList<RollbackJournalSession> GetAllSessions() => Array.Empty<RollbackJournalSession>();
     IReadOnlyList<RollbackJournalSession> GetUnfinishedSessions() => Array.Empty<RollbackJournalSession>();
-    Task<ActionResult> RollbackSessionAsync(RollbackJournalSession session) => Task.FromResult(new ActionResult { Success = true });
+    Task<ActionResult> RollbackSessionAsync(RollbackJournalSession session, IReadOnlyCollection<string>? tweakIds = null) => Task.FromResult(new ActionResult { Success = true });
     Task<ActionResult> RollbackAllUnfinishedSessionsAsync() => Task.FromResult(new ActionResult { Success = true });
     void CompleteSession(RollbackJournalSession session) { }
     void KeepAndCompleteAllUnfinishedSessions() { }
@@ -272,13 +272,14 @@ public sealed class TweakService : ITweakService
             System.Diagnostics.Debug.WriteLine($"[WARN] Could not create automatic backup snapshot before tweak application: {ex.Message}");
         }
 
+        BatchExecutionReport? batchReport = null;
         var report = await runner.RunAsync(
             "Apply Tweaks",
             tweaks,
             async (tweak, ct) =>
             {
-                var batchReport = await _runner.ApplyBatchAsync(new[] { tweak }, cancellationToken: ct);
-                var itemResult = batchReport.Results.FirstOrDefault();
+                batchReport ??= await _runner.ApplyBatchAsync(tweaks, cancellationToken: ct);
+                var itemResult = batchReport.Results.FirstOrDefault(r => r.TweakId == tweak.Id);
 
                 OperationItemStatus status = itemResult?.Status switch
                 {
@@ -368,13 +369,23 @@ public sealed class TweakService : ITweakService
     {
         if (string.Equals(planName, "Ultimate Performance", StringComparison.OrdinalIgnoreCase))
         {
-            string script = "powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61; powercfg /setactive e9a42b02-d5df-448d-aa00-03f14749eb61";
+            string script =
+                "$guid = 'e9a42b02-d5df-448d-aa00-03f14749eb61'; " +
+                "$list = powercfg /list; " +
+                "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; " +
+                "if (-not ($list -match [regex]::Escape($guid))) { " +
+                "$created = powercfg -duplicatescheme $guid; " +
+                "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; " +
+                "$match = [regex]::Match(($created -join \"`n\"), '[0-9a-fA-F-]{36}'); " +
+                "if ($match.Success) { $guid = $match.Value } }; " +
+                "powercfg /setactive $guid; " +
+                "exit $LASTEXITCODE";
             var res = await _shell.ExecutePowerShellAsync(script, 30);
             return res.Success;
         }
         else
         {
-            string script = "powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e";
+            string script = "powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e; exit $LASTEXITCODE";
             var res = await _shell.ExecutePowerShellAsync(script, 30);
             return res.Success;
         }
@@ -424,8 +435,29 @@ public sealed class TweakService : ITweakService
 
     public IReadOnlyList<RollbackJournalSession> GetAllSessions() => _journal.GetAllSessions();
     public IReadOnlyList<RollbackJournalSession> GetUnfinishedSessions() => _journal.GetUnfinishedSessions();
-    public Task<ActionResult> RollbackSessionAsync(RollbackJournalSession session) => _runner.RollbackSessionAsync(session);
+    public async Task<ActionResult> RollbackSessionAsync(RollbackJournalSession session, IReadOnlyCollection<string>? tweakIds = null)
+    {
+        var before = _journal.GetAllSessions().FirstOrDefault(s => s.SessionId == session.SessionId)?.Records
+            .Where(r => !r.IsReverted && (tweakIds == null || tweakIds.Contains(r.TweakId, StringComparer.OrdinalIgnoreCase))).ToList()
+            ?? new List<JournalActionRecord>();
+        var result = await _runner.RollbackSessionAsync(session, tweakIds);
+        var after = _journal.GetAllSessions().FirstOrDefault(s => s.SessionId == session.SessionId)?.Records;
+        var restored = before.Where(r => after?.Any(a => a.TweakId == r.TweakId && a.ActionIndex == r.ActionIndex &&
+            a.AppliedAtUtc == r.AppliedAtUtc && a.IsReverted) == true).ToList();
+        if (restored.Count > 0)
+        {
+            var ids = restored.Select(r => r.TweakId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var tweaks = LoadCatalog().Where(t => ids.Contains(t.Id)).ToList();
+            await WindowsSettingNotifier.NotifySettingsChangedForKeysAsync(tweaks.SelectMany(t => t.Apply.Concat(t.Undo)).Select(a => a.Key ?? string.Empty));
+            RestartExplorerIfNeeded(tweaks, new OperationExecutionReport
+            {
+                Title = "Session rollback", StartTime = DateTime.UtcNow, EndTime = DateTime.UtcNow,
+                Results = tweaks.Select(t => new OperationItemResult { Id = t.Id, Name = t.Name, Status = OperationItemStatus.Restored }).ToList()
+            });
+        }
+        return result;
+    }
     public Task<ActionResult> RollbackAllUnfinishedSessionsAsync() => _runner.RollbackAllUnfinishedSessionsAsync();
-    public void CompleteSession(RollbackJournalSession session) => _journal.CompleteSession(session);
+    public void CompleteSession(RollbackJournalSession session) => _journal.CompleteSession(session.SessionId);
     public void KeepAndCompleteAllUnfinishedSessions() => _runner.KeepAndCompleteAllUnfinishedSessions();
 }

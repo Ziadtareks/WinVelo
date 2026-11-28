@@ -36,6 +36,31 @@ public sealed class RollbackJournalManager
         }
     }
 
+    /// <summary>Serializes whole apply/undo operations across app and CLI processes sharing this journal.</summary>
+    public async Task<IDisposable> AcquireOperationAsync(CancellationToken cancellationToken = default)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        using var retry = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return new FileStream(Path.Combine(_journalDirectory, ".operation.lock"), FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33)
+            {
+                try { await retry.WaitForNextTickAsync(timeout.Token); }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    throw new TimeoutException("Another WinVelo operation is still using this journal.", ex);
+                }
+            }
+        }
+    }
+
     public RollbackJournalSession StartSession(string? mode = null, string? appVersion = null)
     {
         lock (_lock)
@@ -63,13 +88,13 @@ public sealed class RollbackJournalManager
         lock (_lock)
         using (AcquireFileLock())
         {
-            if (_currentSession == null)
+            if (_currentSession == null || _currentSession.IsCompleted)
             {
                 StartSession();
             }
 
             // Check if baseline already exists for this target in any previous session or current session
-            bool hasExistingBaseline = FindExistingBaselineRecord(record.TweakId, record.TargetIdentifier) != null;
+            bool hasExistingBaseline = FindExistingBaselineRecordUnsafe(record.TweakId, record.TargetIdentifier) != null;
             if (hasExistingBaseline)
             {
                 record.IsBaseline = false;
@@ -87,24 +112,14 @@ public sealed class RollbackJournalManager
         {
             if (_currentSession != null)
             {
-                _currentSession.IsCompleted = true;
-                FlushSessionUnsafe(_currentSession);
+                CompleteSession(_currentSession.SessionId);
             }
         }
     }
 
     public void CompleteSession(RollbackJournalSession session)
     {
-        lock (_lock)
-        using (AcquireFileLock())
-        {
-            session.IsCompleted = true;
-            FlushSessionUnsafe(session);
-            if (_currentSession != null && _currentSession.SessionId == session.SessionId)
-            {
-                _currentSession.IsCompleted = true;
-            }
-        }
+        CompleteSession(session.SessionId);
     }
 
     public void CompleteSession(string sessionId)
@@ -112,25 +127,16 @@ public sealed class RollbackJournalManager
         lock (_lock)
         using (AcquireFileLock())
         {
-            if (_currentSession != null && _currentSession.SessionId == sessionId)
-            {
-                _currentSession.IsCompleted = true;
-                FlushSessionUnsafe(_currentSession);
-            }
-
             string filePath = SessionPath(sessionId);
             if (File.Exists(filePath))
             {
-                try
+                RollbackJournalSession? session = TryReadSession(filePath);
+                if (session != null)
                 {
-                    RollbackJournalSession? session = TryReadSession(filePath);
-                    if (session != null)
-                    {
-                        session.IsCompleted = true;
-                        FlushSessionUnsafe(session);
-                    }
+                    session.IsCompleted = true;
+                    FlushSessionUnsafe(session);
+                    if (_currentSession?.SessionId == sessionId) _currentSession = session;
                 }
-                catch { }
             }
         }
     }
@@ -181,15 +187,16 @@ public sealed class RollbackJournalManager
 
     public JournalActionRecord? FindExistingBaselineRecord(string tweakId, string targetIdentifier)
     {
-        // First check current session
-        if (_currentSession != null)
+        lock (_lock)
+        using (AcquireFileLock())
         {
-            JournalActionRecord? found = _currentSession.Records
-                .FirstOrDefault(r => r.TweakId == tweakId && r.TargetIdentifier == targetIdentifier && r.IsBaseline && !r.IsReverted);
-            if (found != null) return found;
+            return FindExistingBaselineRecordUnsafe(tweakId, targetIdentifier);
         }
+    }
 
-        // Search past session files
+    private JournalActionRecord? FindExistingBaselineRecordUnsafe(string tweakId, string targetIdentifier)
+    {
+        // Every recorded action is flushed before execution; disk is authoritative across managers.
         string[] files = Directory.GetFiles(_journalDirectory, "*.json")
             .OrderBy(f => f) // oldest first
             .ToArray();
@@ -202,7 +209,7 @@ public sealed class RollbackJournalManager
                 if (session != null)
                 {
                     JournalActionRecord? record = session.Records
-                        .FirstOrDefault(r => r.TweakId == tweakId && r.TargetIdentifier == targetIdentifier && r.IsBaseline && !r.IsReverted);
+                        .FirstOrDefault(r => string.Equals(r.TweakId, tweakId, StringComparison.OrdinalIgnoreCase) && string.Equals(r.TargetIdentifier, targetIdentifier, StringComparison.OrdinalIgnoreCase) && r.IsBaseline && !r.IsReverted);
                     if (record != null)
                     {
                         return record;
@@ -223,41 +230,8 @@ public sealed class RollbackJournalManager
         lock (_lock)
         using (AcquireFileLock())
         {
-            if (_currentSession != null)
-            {
-                bool modified = false;
-                foreach (var r in _currentSession.Records.Where(r => r.TweakId == tweakId && !r.IsReverted))
-                {
-                    r.IsReverted = true;
-                    r.RevertedAtUtc = DateTime.UtcNow;
-                    modified = true;
-                }
-                if (modified) FlushSessionUnsafe(_currentSession);
-            }
-
-            string[] files = Directory.GetFiles(_journalDirectory, "*.json");
-            foreach (string file in files)
-            {
-                try
-                {
-                    RollbackJournalSession? session = TryReadSession(file);
-                    if (session != null)
-                    {
-                        bool modified = false;
-                        foreach (var r in session.Records.Where(r => r.TweakId == tweakId && !r.IsReverted))
-                        {
-                            r.IsReverted = true;
-                            r.RevertedAtUtc = DateTime.UtcNow;
-                            modified = true;
-                        }
-                        if (modified)
-                        {
-                            FlushSessionUnsafe(session);
-                        }
-                    }
-                }
-                catch { }
-            }
+            MarkRecordsReverted(GetAllSessions().SelectMany(s => s.Records)
+                .Where(r => string.Equals(r.TweakId, tweakId, StringComparison.OrdinalIgnoreCase) && !r.IsReverted));
         }
     }
 
@@ -269,49 +243,36 @@ public sealed class RollbackJournalManager
         lock (_lock)
         using (AcquireFileLock())
         {
-            if (_currentSession != null)
-            {
-                bool modified = false;
-                foreach (var r in _currentSession.Records)
-                {
-                    if (targetSet.Contains(r) && !r.IsReverted)
-                    {
-                        r.IsReverted = true;
-                        r.RevertedAtUtc = DateTime.UtcNow;
-                        modified = true;
-                    }
-                }
-                if (modified) FlushSessionUnsafe(_currentSession);
-            }
-
             string[] files = Directory.GetFiles(_journalDirectory, "*.json");
             foreach (string file in files)
             {
-                try
+                RollbackJournalSession? session = TryReadSession(file);
+                if (session != null)
                 {
-                    RollbackJournalSession? session = TryReadSession(file);
-                    if (session != null)
+                    bool modified = false;
+                    foreach (var r in session.Records)
                     {
-                        bool modified = false;
-                        foreach (var r in session.Records)
+                        if (targetSet.Any(t => SameRecord(t, r)) && !r.IsReverted)
                         {
-                            if (targetSet.Any(t => t.TweakId == r.TweakId && t.ActionIndex == r.ActionIndex && t.TargetIdentifier == r.TargetIdentifier) && !r.IsReverted)
-                            {
-                                r.IsReverted = true;
-                                r.RevertedAtUtc = DateTime.UtcNow;
-                                modified = true;
-                            }
-                        }
-                        if (modified)
-                        {
-                            FlushSessionUnsafe(session);
+                            r.IsReverted = true;
+                            r.RevertedAtUtc = DateTime.UtcNow;
+                            modified = true;
                         }
                     }
+                    if (modified)
+                    {
+                        FlushSessionUnsafe(session);
+                        if (_currentSession?.SessionId == session.SessionId) _currentSession = session;
+                    }
                 }
-                catch { }
             }
         }
     }
+
+    private static bool SameRecord(JournalActionRecord left, JournalActionRecord right) =>
+        left.TweakId == right.TweakId && left.ActionIndex == right.ActionIndex &&
+        left.ActionType == right.ActionType && left.TargetIdentifier == right.TargetIdentifier &&
+        left.AppliedAtUtc == right.AppliedAtUtc;
 
     /// <summary>
     /// Copies the original state stored in <paramref name="from"/> into <paramref name="target"/> (a record of
@@ -335,17 +296,6 @@ public sealed class RollbackJournalManager
         lock (_lock)
         using (AcquireFileLock())
         {
-            if (_currentSession != null)
-            {
-                var inMemory = _currentSession.Records.FirstOrDefault(r => Same(r, target));
-                if (inMemory != null)
-                {
-                    Copy(inMemory, from);
-                    FlushSessionUnsafe(_currentSession);
-                    return true;
-                }
-            }
-
             foreach (string file in Directory.GetFiles(_journalDirectory, "*.json"))
             {
                 RollbackJournalSession? session = TryReadSession(file);
@@ -354,6 +304,7 @@ public sealed class RollbackJournalManager
                 {
                     Copy(match, from);
                     FlushSessionUnsafe(session);
+                    if (_currentSession?.SessionId == session.SessionId) _currentSession = session;
                     return true;
                 }
             }
@@ -473,6 +424,16 @@ public sealed class RollbackJournalManager
             string json = File.ReadAllText(file);
             if (string.IsNullOrWhiteSpace(json)) return false;
             session = JsonSerializer.Deserialize<RollbackJournalSession>(json);
+            if (session != null && (string.IsNullOrWhiteSpace(session.AppVersion) ||
+                (Version.TryParse(session.AppVersion.TrimStart('v', 'V'), out var version) && version <= new Version(1, 0, 1))))
+            {
+                foreach (var record in session.Records.Where(r => r.ActionType.Equals("Registry", StringComparison.OrdinalIgnoreCase) || r.ActionType.Equals("Policy", StringComparison.OrdinalIgnoreCase)))
+                {
+                    int separator = record.TargetIdentifier.IndexOf('|');
+                    if (separator >= 0)
+                        record.TargetIdentifier = record.TargetIdentifier[..separator] + "\\" + record.TargetIdentifier[(separator + 1)..];
+                }
+            }
             return session != null;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)

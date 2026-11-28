@@ -13,7 +13,7 @@
   <a href="https://github.com/Ziadtareks/WinVelo/actions/workflows/build-and-test.yml"><img src="https://github.com/Ziadtareks/WinVelo/actions/workflows/build-and-test.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/Ziadtareks/WinVelo/releases/latest"><img src="https://img.shields.io/github/v/release/Ziadtareks/WinVelo?color=2563EB&label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4.svg" alt="Windows 10 | 11">
-  <img src="https://img.shields.io/badge/tweaks-140-10B981.svg" alt="140 tweaks">
+  <img src="https://img.shields.io/badge/tweaks-141-10B981.svg" alt="141 tweaks">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License"></a>
 </p>
 
@@ -43,7 +43,7 @@ There is nothing to install and you don't need to download .NET, because the run
 
 ### Verify your download
 
-From v1.0.2 on, releases are built by GitHub Actions from the tagged source ([release workflow](.github/workflows/release.yml)), not on a developer PC. Each release has three files:
+Releases are normally built by GitHub Actions from the tagged source ([release workflow](.github/workflows/release.yml)), not on a developer PC. Exception: **v1.0.2 and v1.0.3 were built locally** because GitHub Actions is unavailable for the account, so they have no build attestation. Each release has three files:
 
 | File | What it is |
 |---|---|
@@ -62,7 +62,7 @@ From v1.0.2 on, releases are built by GitHub Actions from the tagged source ([re
    ```
 
    `-eq` ignores upper/lower case, so it works with the lowercase hash in the file.
-3. Optional, stronger check (v1.0.2 and later): the zip carries a [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) that proves it was built by this repository's workflow. With the [GitHub CLI](https://cli.github.com/):
+3. Optional, stronger check (only for releases built by GitHub Actions, when the release notes say so): the zip carries a [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) that proves it was built by this repository's workflow. With the [GitHub CLI](https://cli.github.com/):
 
    ```powershell
    gh attestation verify WinVelo-v<version>-portable.zip --repo Ziadtareks/WinVelo
@@ -76,7 +76,7 @@ Some antivirus products flag Windows tweak tools, including WinVelo, as "potenti
 
 What you can do:
 
-- Check the hash and the attestation as shown above. If they match, the file is exactly what GitHub Actions built from the public source.
+- Check the hash (and the attestation, when the release has one) as shown above. If they match, the file is exactly what the release notes say: an official build from the public source.
 - Read the source of what you are about to run. Every tweak is plain JSON in [`Catalog/Tweaks`](Catalog/Tweaks), and the app shows every registry value, service and task before it changes anything.
 - Try it without touching your PC first: `WinVelo.exe --test-mode`.
 - If your antivirus still flags a release whose hash matches, please report it to the antivirus vendor as a false positive and [tell us](https://github.com/Ziadtareks/WinVelo/issues).
@@ -95,7 +95,7 @@ Never turn off your antivirus to run WinVelo. Code signing is planned ([docs/REL
 ### What it doesn't do
 
 - No "FPS boost", "RAM cleaner" or other placebo tweaks.
-- No telemetry, analytics, ads or update checks. WinVelo only uses the network when you install an app or run the DNS benchmark. See [PRIVACY.md](PRIVACY.md).
+- No telemetry, analytics, ads or automatic update checks. WinVelo only uses the network when you install an app, run the DNS benchmark, or click **Check for updates** in Settings. See [PRIVACY.md](PRIVACY.md).
 - Nothing is applied without you choosing it and confirming it.
 
 ---
@@ -106,9 +106,9 @@ Never turn off your antivirus to run WinVelo. Code signing is planned ([docs/REL
 |---|---|
 | **Home** | System status: administrator rights, restore point, number of WinVelo changes and servicing health. It also holds the presets. |
 | **Presets** | Recommended, Privacy, AI & Copilot, Clean UI, Performance and Gaming, each with a *Standard* and a *Full* level. A preview shows every tweak before anything is applied, plus a "Not included" list that explains what was left out and why. |
-| **Tweaks** | All 140 tweaks, searchable and filterable by category, risk (Safe, Low, Medium, High) and status (Applied, Partial, Not applied, Can't verify). **Simple mode** shows only Safe and Low tweaks that have strong evidence. |
+| **Tweaks** | All 141 tweaks, searchable and filterable by category, risk (Safe, Low, Medium, High) and status (Applied, Partial, Not applied, Can't verify). **Simple mode** shows only Safe and Low tweaks that have strong evidence. |
 | **Apps** | Install 36 popular apps in one go with `winget` (or Chocolatey). |
-| **Tools** | Startup apps, Windows services, cleaner, DNS benchmark and switcher, common fixes, Windows Update settings, optional features and restore points. |
+| **Tools** | Startup apps, Windows services, cleaner, DNS benchmark and switcher, common fixes, Windows Update settings, optional features, restore points, power plans and an O&O ShutUp10++ link. |
 | **History** | Every session WinVelo ran, with one-click undo. |
 | **Languages** | English and Arabic, with a full right-to-left layout. You can switch in **Settings › Language**. |
 

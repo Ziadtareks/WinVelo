@@ -21,6 +21,7 @@ env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+  WINVELO_TEST_MODE: '1'
 
 jobs:
   release:
@@ -61,7 +62,7 @@ jobs:
         run: dotnet restore WinVelo.sln
 
       - name: Build
-        run: dotnet build WinVelo.sln --configuration Release --no-restore
+        run: dotnet build WinVelo.sln --configuration Release --no-restore -p:TreatWarningsAsErrors=true
 
       - name: Validate catalog
         run: dotnet run --project tools/CatalogValidator/CatalogValidator.csproj --configuration Release --no-build

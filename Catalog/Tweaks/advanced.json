@@ -735,7 +735,7 @@
       {
         "type": "PowerShell",
         "operation": "Execute",
-        "script": "Disable-BitLocker -MountPoint $Env:SystemDrive -ErrorAction SilentlyContinue",
+        "script": "Disable-BitLocker -MountPoint $Env:SystemDrive -ErrorAction Stop",
         "timeoutSeconds": 60
       },
       {
@@ -760,6 +760,8 @@
     "source": "https://winutil.christitus.com/code-reference/tweaks/essential-tweaks/disablebitlocker",
     "verifiedOnBuild": "26100",
     "warnings": "Disabling BitLocker removes disk encryption and leaves drive data completely unprotected against unauthorized physical access.",
+    "reversible": false,
+    "irreversibleReason": "WinVelo cannot re-encrypt the drive or restore its encryption protectors. Turn BitLocker back on manually in Windows Settings.",
     "evidence": "documented",
     "whatItDoes": "Starts decryption of the system drive with Disable-BitLocker and sets PreventDeviceEncryption to 1 so Windows does not turn on automatic device encryption.",
     "sideEffects": "Completely decrypts storage volumes, removing hardware-level data protection against offline physical access or theft.",
@@ -1523,7 +1525,7 @@
       {
         "type": "PowerShell",
         "operation": "Execute",
-        "script": "$RazerPath = \"$Env:SystemRoot\\Installer\\Razer\"\nif (Test-Path $RazerPath) {\n    icacls $RazerPath /remove:d \"*S-1-1-0\" | Out-Null\n}",
+        "script": "$RazerPath = \"$Env:SystemRoot\\Installer\\Razer\"\nif (Test-Path $RazerPath) {\n    icacls $RazerPath /remove:d \"*S-1-1-0\" | Out-Null\n    if ($LASTEXITCODE -ne 0) { throw \"icacls failed with exit code $LASTEXITCODE\" }\n}",
         "timeoutSeconds": 60
       }
     ],
@@ -1587,7 +1589,7 @@
       {
         "type": "PowerShell",
         "operation": "Execute",
-        "script": "$ProgramFiles64 = if ($Env:ProgramW6432) { $Env:ProgramW6432 } else { $Env:ProgramFiles }\n$LogiPath = \"$ProgramFiles64\\LogiDownloadAssistant\"\nif (Test-Path $LogiPath) {\n    icacls $LogiPath /remove:d \"*S-1-1-0\" | Out-Null\n}",
+        "script": "$ProgramFiles64 = if ($Env:ProgramW6432) { $Env:ProgramW6432 } else { $Env:ProgramFiles }\n$LogiPath = \"$ProgramFiles64\\LogiDownloadAssistant\"\nif (Test-Path $LogiPath) {\n    icacls $LogiPath /remove:d \"*S-1-1-0\" | Out-Null\n    if ($LASTEXITCODE -ne 0) { throw \"icacls failed with exit code $LASTEXITCODE\" }\n}",
         "timeoutSeconds": 60
       },
       {

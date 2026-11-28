@@ -4,7 +4,7 @@
              xmlns:loc="clr-namespace:WinVelo.App.Localization"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:vm="clr-namespace:WinVelo.App.ViewModels"
-              xmlns:converters="clr-namespace:WinVelo.App.Converters"
+             xmlns:converters="clr-namespace:WinVelo.App.Converters"
              xmlns:models="clr-namespace:WinVelo.Core.Models;assembly=WinVelo.Core"
              xmlns:interfaces="clr-namespace:WinVelo.Core.Interfaces;assembly=WinVelo.Core"
              AutomationProperties.AutomationId="HistoryTabView"
@@ -17,14 +17,22 @@
         <Style x:Key="SegmentedTabBtn" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="14,6" />
+            <Setter Property="MinHeight" Value="30" />
             <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="TabBorder" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="TabBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -37,91 +45,155 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Clean stretchable ListBoxItem without harsh default blue highlight -->
+        <Style x:Key="PlainStretchListItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Selectable Session Card ListBoxItem -->
+        <Style x:Key="SessionCardListItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="CardBorder"
+                                Background="{DynamicResource BgDeepBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="12,10">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}" />
+                                <Setter TargetName="CardBorder" Property="Background" Value="{DynamicResource BgCardHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+                                <Setter TargetName="CardBorder" Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <Grid Margin="24">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" /> <!-- Top Header & Global Actions -->
+            <RowDefinition Height="Auto" /> <!-- Page Header -->
+            <RowDefinition Height="Auto" /> <!-- Toolbar: Switcher & Global Actions -->
             <RowDefinition Height="*" />    <!-- Main 2-Column Workspace -->
             <RowDefinition Height="Auto" /> <!-- Status Bar -->
         </Grid.RowDefinitions>
 
-        <!-- HEADER -->
-        <WrapPanel Grid.Row="0" Margin="0,0,0,18" Orientation="Horizontal">
-            <StackPanel Margin="0,0,24,10">
-                <TextBlock Text="{loc:Tr History_HistoryRollbackJournal}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                <TextBlock Text="{loc:Tr History_TrackEveryModificationMadeBy}"
-                           FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
-            </StackPanel>
+        <!-- ==================== PAGE HEADER ==================== -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,16">
+            <TextBlock Text="{loc:Tr History_HistoryRollbackJournal}"
+                       FontSize="{StaticResource FontSizeHeader}" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="{loc:Tr History_TrackEveryModificationMadeBy}"
+                       FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}"
+                       TextWrapping="Wrap" Margin="0,4,0,0" />
+        </StackPanel>
 
-            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <!-- View Switcher (Segmented Tabs with Selected State) -->
-                <Border Background="{DynamicResource BgDeepBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="2" Margin="0,0,12,6">
-                    <StackPanel Orientation="Horizontal">
-                        <Button AutomationProperties.Name="View session timeline" Content="{loc:Tr History_SessionTimeline}"
-                                Command="{Binding SetHistoryViewCommand}" CommandParameter="Sessions">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource SegmentedTabBtn}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsTimelineView}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource BgCardBrush}" />
-                                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                                            <Setter Property="FontWeight" Value="SemiBold" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button AutomationProperties.Name="View activity log" Content="{loc:Tr History_ActivityLog}"
-                                Command="{Binding SetHistoryViewCommand}" CommandParameter="ActivityLog">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource SegmentedTabBtn}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsActivityLogView}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource BgCardBrush}" />
-                                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                                            <Setter Property="FontWeight" Value="SemiBold" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                    </StackPanel>
-                </Border>
+        <!-- ==================== TOOLBAR: VIEW SWITCHER & ACTIONS ==================== -->
+        <Grid Grid.Row="1" Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-                <!-- Undo All WinVelo Changes -->
+            <!-- View Switcher (Segmented Tabs) -->
+            <Border Grid.Column="0"
+                    Background="{DynamicResource BgCardBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1" CornerRadius="8" Padding="3"
+                    Margin="0,0,12,0" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                    <Button AutomationProperties.Name="View session timeline" Content="{loc:Tr History_SessionTimeline}"
+                            Command="{Binding SetHistoryViewCommand}" CommandParameter="Sessions">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SegmentedTabBtn}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsTimelineView}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button AutomationProperties.Name="View activity log" Content="{loc:Tr History_ActivityLog}"
+                            Command="{Binding SetHistoryViewCommand}" CommandParameter="ActivityLog" Margin="2,0,0,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SegmentedTabBtn}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsActivityLogView}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <!-- Global Actions -->
+            <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button AutomationProperties.AutomationId="UndoAllWinVeloButton"
                         AutomationProperties.Name="Undo all WinVelo changes"
                         Content="{loc:Tr History_UndoAllWinveloChanges}" Style="{DynamicResource ModernSecondaryBtn}"
-                        Command="{Binding UndoAllChangesCommand}" Margin="0,0,8,6" Padding="12,7" FontSize="12" />
+                        Command="{Binding UndoAllChangesCommand}" Margin="0,2,8,2" />
 
-                <!-- Create Restore Point -->
                 <Button AutomationProperties.AutomationId="CreateRestorePointButton"
                         AutomationProperties.Name="Create restore point"
-                        Content="{loc:Tr Home_CreateRestorePoint}" Style="{DynamicResource ModernGhostBtn}"
-                        Command="{Binding CreateRestorePointCommand}" Margin="0,0,8,6" Padding="10,7" FontSize="12" />
+                        Content="{loc:Tr Home_CreateRestorePoint}" Style="{DynamicResource ModernSecondaryBtn}"
+                        Command="{Binding CreateRestorePointCommand}" Margin="0,2,8,2" />
 
-                <!-- Refresh -->
                 <Button AutomationProperties.AutomationId="RefreshHistoryButton"
                         AutomationProperties.Name="Refresh history"
                         Content="{loc:Tr History_Refresh}" Style="{DynamicResource ModernGhostBtn}"
-                        Command="{Binding RefreshHistoryCommand}" Margin="0,0,0,6" Padding="10,7" FontSize="12" />
+                        Command="{Binding RefreshHistoryCommand}" MinHeight="36" Padding="12,6" FontSize="13" Margin="0,2,0,2" />
             </WrapPanel>
-        </WrapPanel>
+        </Grid>
 
-        <!-- MAIN WORKSPACE -->
-        <Grid Grid.Row="1">
+        <!-- ==================== MAIN WORKSPACE ==================== -->
+        <Grid Grid.Row="2">
             <!-- 1. SESSIONS TIMELINE (2-COLUMN) -->
             <Grid Visibility="{Binding IsTimelineView, Converter={StaticResource BoolToVisConverter}}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="330" MinWidth="260" /> <!-- Left: Sessions & Restore Points -->
+                    <ColumnDefinition Width="310" MinWidth="250" /> <!-- Left: Sessions & Restore Points -->
                     <ColumnDefinition Width="*" />                  <!-- Right: Selected Session Details & Tweaks -->
                 </Grid.ColumnDefinitions>
 
             <!-- LEFT: SESSIONS LIST & RESTORE POINTS -->
             <Grid Grid.Column="0" Margin="0,0,16,0">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="3*" MinHeight="200" />
+                    <RowDefinition Height="3*" MinHeight="180" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="2*" MinHeight="160" />
                 </Grid.RowDefinitions>
@@ -129,17 +201,19 @@
                 <!-- SESSIONS CARD -->
                 <Border Grid.Row="0" Background="{DynamicResource BgCardBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
-                        CornerRadius="8" Padding="14">
+                        CornerRadius="8" Padding="16">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <DockPanel Grid.Row="0" Margin="2,0,0,10">
-                            <TextBlock Text="{loc:Tr History_JournalSessions}" FontWeight="Bold" FontSize="14"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" DockPanel.Dock="Left" />
-                            <Border DockPanel.Dock="Right" Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="10" Padding="8,2">
+                        <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,12">
+                            <TextBlock Text="{loc:Tr History_JournalSessions}" FontWeight="SemiBold" FontSize="15"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" DockPanel.Dock="Left" VerticalAlignment="Center" />
+                            <Border DockPanel.Dock="Right" Background="{DynamicResource StatusDefaultBgBrush}"
+                                    BorderBrush="{DynamicResource StatusDefaultBorderBrush}" BorderThickness="1"
+                                    CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Sessions.Count, StringFormat={loc:Tr History_0Recorded}}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             </Border>
                         </DockPanel>
@@ -152,36 +226,35 @@
 
                             <ListBox Grid.Row="0" ItemsSource="{Binding Sessions}"
                                      SelectedItem="{Binding SelectedSession, Mode=TwoWay}"
+                                     ItemContainerStyle="{StaticResource SessionCardListItem}"
                                      Background="Transparent" BorderThickness="0"
                                      AutomationProperties.Name="Recorded sessions list"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:HistorySessionCardModel}">
-                                        <Border Background="{DynamicResource BgDeepBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,8">
-                                            <StackPanel>
-                                                <DockPanel Margin="0,0,0,4">
-                                                    <TextBlock Text="{Binding StartedAtDisplay}" FontWeight="Bold" FontSize="13"
-                                                               Foreground="{DynamicResource TextPrimaryBrush}" DockPanel.Dock="Left" />
-                                                    <Border DockPanel.Dock="Right" CornerRadius="4" Padding="6,1"
-                                                            Background="{Binding StatusBg}">
-                                                        <TextBlock Text="{Binding StatusText, Converter={StaticResource Tr}}" FontSize="10" FontWeight="Bold"
-                                                                   Foreground="{Binding StatusFg}" />
-                                                    </Border>
-                                                </DockPanel>
+                                        <StackPanel>
+                                            <DockPanel LastChildFill="False" Margin="0,0,0,6">
+                                                <TextBlock Text="{Binding StartedAtDisplay}" FontWeight="SemiBold" FontSize="13"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" DockPanel.Dock="Left" VerticalAlignment="Center" />
+                                                <Border DockPanel.Dock="Right" CornerRadius="4" Padding="6,2"
+                                                        Background="{Binding StatusBg}" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding StatusText, Converter={StaticResource Tr}}" FontSize="10" FontWeight="SemiBold"
+                                                               Foreground="{Binding StatusFg}" />
+                                                </Border>
+                                            </DockPanel>
 
-                                                <DockPanel Margin="0,0,0,4">
-                                                    <Border Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="4" Padding="6,1" DockPanel.Dock="Left">
-                                                        <TextBlock Text="{Binding TriggerSource, Converter={StaticResource Tr}}" FontSize="10" Foreground="{DynamicResource AccentPrimaryBrush}" FontWeight="SemiBold" />
-                                                    </Border>
-                                                    <TextBlock Text="{Binding TotalActions, StringFormat={loc:Tr History_Actions0}}"
-                                                               FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" />
-                                                </DockPanel>
+                                            <DockPanel LastChildFill="False" Margin="0,0,0,4">
+                                                <Border Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="4" Padding="6,2" DockPanel.Dock="Left">
+                                                    <TextBlock Text="{Binding TriggerSource, Converter={StaticResource Tr}}" FontSize="10" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
+                                                </Border>
+                                                <TextBlock Text="{Binding TotalActions, StringFormat={loc:Tr History_Actions0}}"
+                                                           FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                                            </DockPanel>
 
-                                                <TextBlock Text="{Binding DistinctTweaksSummary}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
-                                                           TextTrimming="CharacterEllipsis" MaxWidth="330" Margin="0,2,0,0" />
-                                            </StackPanel>
-                                        </Border>
+                                            <TextBlock Text="{Binding DistinctTweaksSummary}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                        </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
@@ -203,33 +276,34 @@
                                         </Border>
                                     </DockPanel>
                                 </Expander.Header>
-                                <StackPanel Margin="6">
-                                    <Border Background="#2B1A00" BorderBrush="#B45309" BorderThickness="1" CornerRadius="4" Padding="8,6" Margin="0,0,0,8">
+                                <StackPanel Margin="8">
+                                    <Border Background="{DynamicResource RiskModerateBgBrush}"
+                                            BorderBrush="{DynamicResource RiskModerateBorderBrush}"
+                                            BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
                                         <TextBlock Text="{loc:Tr History_TheseSessionsWereCreatedBy}"
-                                                   FontSize="11" Foreground="#FBBF24" TextWrapping="Wrap" />
+                                                   FontSize="11" Foreground="{DynamicResource RiskModerateFgBrush}" TextWrapping="Wrap" />
                                     </Border>
                                     <ListBox ItemsSource="{Binding LegacySessions}"
                                              SelectedItem="{Binding SelectedSession, Mode=TwoWay}"
+                                             ItemContainerStyle="{StaticResource SessionCardListItem}"
                                              Background="Transparent" BorderThickness="0"
                                              MaxHeight="160"
                                              AutomationProperties.Name="Legacy sessions list"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                              ScrollViewer.VerticalScrollBarVisibility="Auto">
                                         <ListBox.ItemTemplate>
                                             <DataTemplate DataType="{x:Type vm:HistorySessionCardModel}">
-                                                <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                        BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,6">
-                                                    <StackPanel>
-                                                        <DockPanel Margin="0,0,0,2">
-                                                            <TextBlock Text="{Binding StartedAtDisplay}" FontWeight="Bold" FontSize="12"
-                                                                       Foreground="{DynamicResource TextPrimaryBrush}" DockPanel.Dock="Left" />
-                                                            <Border DockPanel.Dock="Right" CornerRadius="4" Padding="4,1" Background="{Binding StatusBg}">
-                                                                <TextBlock Text="{Binding StatusText, Converter={StaticResource Tr}}" FontSize="9" FontWeight="Bold" Foreground="{Binding StatusFg}" />
-                                                            </Border>
-                                                        </DockPanel>
-                                                        <TextBlock Text="{Binding DistinctTweaksSummary}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"
-                                                                   TextTrimming="CharacterEllipsis" MaxWidth="300" />
-                                                    </StackPanel>
-                                                </Border>
+                                                <StackPanel>
+                                                    <DockPanel LastChildFill="False" Margin="0,0,0,4">
+                                                        <TextBlock Text="{Binding StartedAtDisplay}" FontWeight="SemiBold" FontSize="12"
+                                                                   Foreground="{DynamicResource TextPrimaryBrush}" DockPanel.Dock="Left" />
+                                                        <Border DockPanel.Dock="Right" CornerRadius="4" Padding="5,1" Background="{Binding StatusBg}">
+                                                            <TextBlock Text="{Binding StatusText, Converter={StaticResource Tr}}" FontSize="9" FontWeight="SemiBold" Foreground="{Binding StatusFg}" />
+                                                        </Border>
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding DistinctTweaksSummary}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
                                             </DataTemplate>
                                         </ListBox.ItemTemplate>
                                     </ListBox>
@@ -240,47 +314,53 @@
                 </Border>
 
                 <!-- SPLITTER -->
-                <GridSplitter Grid.Row="1" Height="8" HorizontalAlignment="Stretch" Background="Transparent" />
+                <GridSplitter Grid.Row="1" Height="12" HorizontalAlignment="Stretch" Background="Transparent" />
 
                 <!-- RESTORE POINTS CARD -->
                 <Border Grid.Row="2" Background="{DynamicResource BgCardBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
-                        CornerRadius="8" Padding="14">
+                        CornerRadius="8" Padding="16">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <DockPanel Grid.Row="0" Margin="2,0,0,8">
-                            <TextBlock Text="{loc:Tr History_SystemRestorePoints}" FontWeight="Bold" FontSize="13"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" DockPanel.Dock="Left" />
-                            <Border DockPanel.Dock="Right" Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="10" Padding="8,1">
+                        <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,12">
+                            <TextBlock Text="{loc:Tr History_SystemRestorePoints}" FontWeight="SemiBold" FontSize="15"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" DockPanel.Dock="Left" VerticalAlignment="Center" />
+                            <Border DockPanel.Dock="Right" Background="{DynamicResource StatusDefaultBgBrush}"
+                                    BorderBrush="{DynamicResource StatusDefaultBorderBrush}" BorderThickness="1"
+                                    CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding RestorePoints.Count, StringFormat={loc:Tr History_0Available}}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                             </Border>
                         </DockPanel>
 
                         <ListBox Grid.Row="1" ItemsSource="{Binding RestorePoints}"
+                                 ItemContainerStyle="{StaticResource PlainStretchListItem}"
                                  Background="Transparent" BorderThickness="0"
                                  AutomationProperties.Name="System restore points list"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                  ScrollViewer.VerticalScrollBarVisibility="Auto">
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type interfaces:RestorePointItem}">
                                     <Border Background="{DynamicResource BgDeepBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                            BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,6">
+                                            BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,8">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <StackPanel Grid.Column="0">
+                                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
                                                 <TextBlock Text="{Binding Description}" FontWeight="SemiBold" FontSize="12"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding CreationTimeDisplay}" FontSize="10"
+                                                <TextBlock Text="{Binding CreationTimeDisplay}" FontSize="11"
                                                            Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
                                             </StackPanel>
-                                            <Border Grid.Column="1" Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding SequenceNumber, StringFormat='#{0}'}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <Border Grid.Column="1" Background="{DynamicResource StatusDefaultBgBrush}"
+                                                    BorderBrush="{DynamicResource StatusDefaultBorderBrush}" BorderThickness="1"
+                                                    CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding SequenceNumber, StringFormat='#{0}'}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
                                             </Border>
                                         </Grid>
                                     </Border>
@@ -294,16 +374,22 @@
             <!-- RIGHT: SELECTED SESSION ACTIONS & TWEAKS LIST -->
             <Border Grid.Column="1" Background="{DynamicResource BgCardBrush}"
                     BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
-                    CornerRadius="8" Padding="16">
+                    CornerRadius="8" Padding="20">
                 <Grid>
                     <!-- Empty State (When no session is selected) -->
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="32"
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" MaxWidth="380"
                                 Visibility="{Binding HasSelectedSession, Converter={StaticResource InverseBoolToVisConverter}}">
-                        <ui:SymbolIcon Symbol="History24" FontSize="44" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,0,0,16" />
-                        <TextBlock Text="{loc:Tr History_NoChangesYet}" FontSize="16" FontWeight="SemiBold"
+                        <Border Width="56" Height="56" CornerRadius="12"
+                                Background="{DynamicResource BgDeepBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
+                                HorizontalAlignment="Center" Margin="0,0,0,16">
+                            <ui:SymbolIcon Symbol="History24" FontSize="28" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="{loc:Tr History_NoChangesYet}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,6" />
                         <TextBlock Text="{loc:Tr History_ChangesYouApplyWithWinvelo}" FontSize="13"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                                   Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"
+                                   TextWrapping="Wrap" TextAlignment="Center" LineHeight="19" />
                     </StackPanel>
 
                     <!-- Selected Session Content (When a session is selected) -->
@@ -315,57 +401,65 @@
 
                     <!-- Session Actions Bar -->
                     <Border Grid.Row="0" Background="{DynamicResource BgDeepBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,12">
+                            BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,0,0,12">
                         <StackPanel>
                             <!-- Legacy Warning Banner -->
                             <Border Visibility="{Binding SelectedSession.LegacyBannerVisibility}"
-                                    Background="#2B1A00" BorderBrush="#B45309" BorderThickness="1" CornerRadius="4" Padding="10,6" Margin="0,0,0,10">
+                                    Background="{DynamicResource RiskModerateBgBrush}"
+                                    BorderBrush="{DynamicResource RiskModerateBorderBrush}"
+                                    BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,10">
                                 <TextBlock Text="{loc:Tr History_LegacySessionRecordedByAn}"
-                                           FontSize="11" Foreground="#FBBF24" TextWrapping="Wrap" />
+                                           FontSize="12" Foreground="{DynamicResource RiskModerateFgBrush}" TextWrapping="Wrap" />
                             </Border>
 
-                            <DockPanel LastChildFill="False">
-                                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
-                                    <DockPanel Margin="0,0,0,2">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <WrapPanel Orientation="Horizontal" Margin="0,0,0,4">
                                         <TextBlock Text="{Binding SelectedSession.SessionId, StringFormat={loc:Tr History_SessionId0}}"
-                                                   FontWeight="Bold" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" DockPanel.Dock="Left" />
-                                        <Border Margin="8,0,0,0" Background="{Binding SelectedSession.StatusBg}" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding SelectedSession.StatusText, Converter={StaticResource Tr}}" FontSize="10" FontWeight="Bold" Foreground="{Binding SelectedSession.StatusFg}" />
+                                                   FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                        <Border Margin="8,0,0,0" Background="{Binding SelectedSession.StatusBg}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding SelectedSession.StatusText, Converter={StaticResource Tr}}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding SelectedSession.StatusFg}" />
                                         </Border>
-                                    </DockPanel>
+                                    </WrapPanel>
                                     <TextBlock Text="{Binding SelectedSession.DistinctTweaksSummary, StringFormat={loc:Tr History_TargetTweaks0}}"
-                                               FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" MaxWidth="450" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
 
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                     <!-- Undo Session Button -->
                                     <Button AutomationProperties.Name="Undo this session"
                                             AutomationProperties.AutomationId="UndoSessionButton"
                                             Content="{loc:Tr History_UndoThisSession}" Style="{DynamicResource ModernSecondaryBtn}"
                                             Command="{Binding UndoSessionCommand}" CommandParameter="{Binding SelectedSession}"
                                             Visibility="{Binding SelectedSession.UndoVisibility}"
-                                            Margin="0,0,8,0" Padding="12,6" FontSize="12" />
+                                            Margin="0,0,8,0" />
 
                                     <!-- Export Log Button -->
                                     <Button AutomationProperties.Name="Export session log"
                                             AutomationProperties.AutomationId="ExportSessionLogButton"
                                             Content="{loc:Tr History_ExportSessionLogTxt}" Style="{DynamicResource ModernGhostBtn}"
                                             Command="{Binding ExportSessionLogCommand}" CommandParameter="{Binding SelectedSession}"
-                                            Padding="10,6" FontSize="12" />
-                                </StackPanel>
-                            </DockPanel>
+                                            MinHeight="36" Padding="12,6" FontSize="12" />
+                                </WrapPanel>
+                            </Grid>
                         </StackPanel>
                     </Border>
 
                     <!-- Tweaks in Session List -->
                     <ListBox Grid.Row="1" ItemsSource="{Binding SelectedSession.Tweaks}"
+                             ItemContainerStyle="{StaticResource PlainStretchListItem}"
                              Background="Transparent" BorderThickness="0"
                              AutomationProperties.Name="Tweaks in selected session"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              ScrollViewer.VerticalScrollBarVisibility="Auto">
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:HistoryTweakItemModel}">
                                 <Border Background="{DynamicResource BgDeepBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                        BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,8">
+                                        BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,8">
                                     <StackPanel>
                                         <!-- Tweak Header Row -->
                                         <Grid Margin="0,0,0,8">
@@ -376,14 +470,14 @@
                                             </Grid.ColumnDefinitions>
 
                                             <!-- Tweak Name & ID -->
-                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding TweakName}" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                <TextBlock FlowDirection="LeftToRight" Text="{Binding TweakId}" FontFamily="Consolas, Cascadia Code" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,1,0,0" />
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                <TextBlock Text="{Binding TweakName}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock FlowDirection="LeftToRight" Text="{Binding TweakId}" FontFamily="Consolas, Cascadia Code" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
                                             </StackPanel>
 
                                             <!-- Status chip -->
-                                            <Border Grid.Column="1" Background="{Binding StatusBg}" CornerRadius="4" Padding="8,2" VerticalAlignment="Center" Margin="10,0,10,0">
-                                                <TextBlock Text="{Binding StatusText, Converter={StaticResource Tr}}" FontSize="10" FontWeight="Bold" Foreground="{Binding StatusFg}" />
+                                            <Border Grid.Column="1" Background="{Binding StatusBg}" CornerRadius="4" Padding="8,2" VerticalAlignment="Center" Margin="8,0,8,0">
+                                                <TextBlock Text="{Binding StatusText, Converter={StaticResource Tr}}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding StatusFg}" />
                                             </Border>
 
                                             <!-- Undo Tweak Button -->
@@ -392,36 +486,58 @@
                                                     Command="{Binding DataContext.UndoTweakCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding TweakId}"
                                                     Visibility="{Binding DataContext.SelectedSession.UndoVisibility, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                    Padding="10,4" FontSize="11" VerticalAlignment="Center" />
+                                                    MinHeight="30" Padding="10,4" FontSize="11" VerticalAlignment="Center" />
                                         </Grid>
 
                                         <!-- Actions sub-list -->
-                                        <Border Background="{DynamicResource BgCardBrush}" CornerRadius="4" Padding="8,6" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
+                                        <Border Background="{DynamicResource BgCardBrush}" CornerRadius="6" Padding="10,8" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
                                             <ItemsControl ItemsSource="{Binding Records}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate DataType="{x:Type models:JournalActionRecord}">
-                                                        <Grid Margin="0,2">
+                                                        <Grid Margin="0,3">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="Auto" />
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
 
-                                                            <Border Grid.Column="0" Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="3" Padding="5,1" Margin="0,0,8,0">
-                                                                <TextBlock Text="{Binding ActionType, Converter={StaticResource Tr}}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                                                            <Border Grid.Column="0" Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="4" Padding="6,2" Margin="0,0,8,0">
+                                                                <TextBlock Text="{Binding ActionType, Converter={StaticResource Tr}}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
                                                             </Border>
 
                                                             <TextBlock FlowDirection="LeftToRight" Grid.Column="1" Text="{Binding TargetIdentifier}" FontFamily="Consolas, Cascadia Code"
                                                                        FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
 
-                                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
-                                                                <Border Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="3" Padding="4,1" Margin="0,0,4,0"
+                                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,0,0,0">
+                                                                <Border Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="4" Padding="5,2" Margin="0,0,4,0"
                                                                         Visibility="{Binding IsBaseline, Converter={StaticResource BoolToVisConverter}}">
-                                                                    <TextBlock Text="{loc:Tr History_Baseline}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" />
+                                                                    <TextBlock Text="{loc:Tr History_Baseline}" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
                                                                 </Border>
-                                                                <Border CornerRadius="3" Padding="4,1"
-                                                                        Background="{Binding IsReverted, Converter={StaticResource BoolToVisConverter}, FallbackValue='#064E3B'}">
-                                                                    <TextBlock Text="{Binding IsReverted, Converter={StaticResource BoolToVisConverter}}" FontSize="9" />
+                                                                <Border CornerRadius="4" Padding="6,2">
+                                                                    <Border.Style>
+                                                                        <Style TargetType="Border">
+                                                                            <Setter Property="Background" Value="{DynamicResource StatusAppliedBgBrush}" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsReverted}" Value="True">
+                                                                                    <Setter Property="Background" Value="{DynamicResource StatusDefaultBgBrush}" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Border.Style>
+                                                                    <TextBlock FontSize="9" FontWeight="SemiBold">
+                                                                        <TextBlock.Style>
+                                                                            <Style TargetType="TextBlock">
+                                                                                <Setter Property="Text" Value="{loc:Tr History_Active}" />
+                                                                                <Setter Property="Foreground" Value="{DynamicResource StatusAppliedFgBrush}" />
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IsReverted}" Value="True">
+                                                                                        <Setter Property="Text" Value="{loc:Tr History_Reverted}" />
+                                                                                        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </TextBlock.Style>
+                                                                    </TextBlock>
                                                                 </Border>
                                                             </StackPanel>
                                                         </Grid>
@@ -437,12 +553,12 @@
                     </Grid>
                 </Grid>
             </Border>
-            </Grid>
+        </Grid>
 
             <!-- 2. ACTIVITY LOG (FULL WIDTH) -->
             <Border Visibility="{Binding IsActivityLogView, Converter={StaticResource BoolToVisConverter}}"
                     Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                    BorderThickness="1" CornerRadius="8" Padding="16">
+                    BorderThickness="1" CornerRadius="8" Padding="20">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -451,17 +567,17 @@
 
                     <DockPanel Grid.Row="0" Margin="0,0,0,12" LastChildFill="False">
                         <StackPanel DockPanel.Dock="Left">
-                            <TextBlock Text="{loc:Tr History_ActivityDiagnosticsLog}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="{loc:Tr History_ActivityDiagnosticsLog}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                             <TextBlock Text="{loc:Tr History_LiveDiagnosticActivityStreamAnd}"
                                        FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
                         </StackPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="{loc:Tr History_RefreshLog}" Style="{DynamicResource ModernGhostBtn}"
+                            <Button Content="{loc:Tr History_RefreshLog}" Style="{DynamicResource ModernSecondaryBtn}"
                                     AutomationProperties.Name="Refresh activity log"
-                                    Command="{Binding RefreshActivityLogsCommand}" Margin="0,0,8,0" Padding="10,5" FontSize="12" />
+                                    Command="{Binding RefreshActivityLogsCommand}" Margin="0,0,8,0" Padding="12,6" FontSize="12" />
                             <Button Content="{loc:Tr History_ClearView}" Style="{DynamicResource ModernGhostBtn}"
                                     AutomationProperties.Name="Clear activity log"
-                                    Command="{Binding ClearActivityLogsCommand}" Padding="10,5" FontSize="12" />
+                                    Command="{Binding ClearActivityLogsCommand}" MinHeight="36" Padding="12,6" FontSize="12" />
                         </StackPanel>
                     </DockPanel>
 
@@ -470,7 +586,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:LogEntryItem}">
                                     <Border Background="{DynamicResource BgDeepBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                            BorderThickness="1" CornerRadius="4" Padding="10,6" Margin="0,0,0,4">
+                                            BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,6">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
@@ -479,9 +595,9 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBlock FlowDirection="LeftToRight" Grid.Column="0" Text="{Binding Timestamp}"
                                                        FontFamily="Consolas, Cascadia Code, Courier New" FontSize="11"
-                                                       Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <Border Grid.Column="1" Background="{Binding BadgeBg}" CornerRadius="3" Padding="5,1" Margin="0,0,8,0" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Level}" FontSize="10" FontWeight="Bold" Foreground="{Binding BadgeFg}" />
+                                                       Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                            <Border Grid.Column="1" Background="{Binding BadgeBg}" CornerRadius="4" Padding="6,2" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Level}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding BadgeFg}" />
                                             </Border>
                                             <TextBlock FlowDirection="LeftToRight" Grid.Column="2" Text="{Binding Message}"
                                                        FontFamily="Consolas, Cascadia Code, Courier New" FontSize="11"
@@ -496,24 +612,24 @@
             </Border>
         </Grid>
 
-        <!-- STATUS BAR -->
-        <Border Grid.Row="2" Margin="0,10,0,0">
-            <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+        <!-- ==================== STATUS BAR ==================== -->
+        <Border Grid.Row="3" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,12,0,0">
+            <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
         </Border>
 
-        <!-- EXPORT DIALOG OVERLAY -->
-        <Grid Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
+        <!-- ==================== EXPORT DIALOG OVERLAY ==================== -->
+        <Grid Grid.Row="0" Grid.RowSpan="4" Background="#80000000"
               Visibility="{Binding IsExportDialogOpen, Converter={StaticResource BoolToVisConverter}}">
             <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                    BorderThickness="1" CornerRadius="8" Width="720" Height="480" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20">
+                    BorderThickness="1" CornerRadius="10" Width="720" Height="480" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
-                        <TextBlock Text="{loc:Tr History_SessionLogExportTxt}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <DockPanel Grid.Row="0" Margin="0,0,0,12">
+                        <TextBlock Text="{loc:Tr History_SessionLogExportTxt}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                         <Button DockPanel.Dock="Right" Content="{loc:Tr Config_Close}" Style="{DynamicResource ModernGhostBtn}"
                                 AutomationProperties.Name="Close export dialog"
                                 Command="{Binding CloseExportDialogCommand}" />
@@ -522,8 +638,8 @@
                              AutomationProperties.Name="Exported Log Content Text"
                              IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                              Background="{DynamicResource BgDeepBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
-                             BorderBrush="{DynamicResource BorderSubtleBrush}" FlowDirection="LeftToRight" FontFamily="Consolas, Cascadia Code" FontSize="11" Padding="10" />
-                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                             BorderBrush="{DynamicResource BorderSubtleBrush}" FlowDirection="LeftToRight" FontFamily="Consolas, Cascadia Code" FontSize="11" Padding="12" />
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
                         <Button Content="{loc:Tr Config_Close}" Style="{DynamicResource ModernSecondaryBtn}"
                                 AutomationProperties.Name="Close export dialog"
                                 Command="{Binding CloseExportDialogCommand}" />

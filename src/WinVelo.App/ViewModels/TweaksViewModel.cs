@@ -797,6 +797,17 @@ public sealed partial class TweaksViewModel : ObservableObject
     {
         if (card == null || card.IsBusy || card.IsApplying || IsScanning) return;
         bool targetState = !card.IsActive;
+        if (IsDryRun)
+        {
+            var preview = targetState ? card.Tweak : new TweakDefinition
+            {
+                Id = card.Tweak.Id, Name = card.Tweak.Name, Risk = card.Tweak.Risk, Apply = card.Tweak.Undo
+            };
+            PreviewReportText = await _tweakService.GenerateDryRunDiffAsync(new[] { preview });
+            IsPreviewDialogOpen = true;
+            return;
+        }
+        if (!AppAdminGuard.EnsureAdmin("change a system tweak")) return;
 
         bool isMediumOrHigh = string.Equals(card.Risk, "High", StringComparison.OrdinalIgnoreCase) ||
                               string.Equals(card.Risk, "Caution", StringComparison.OrdinalIgnoreCase) ||
@@ -1067,6 +1078,11 @@ public sealed partial class TweaksViewModel : ObservableObject
     [RelayCommand]
     public async Task ReviewAndApplySelectedAsync()
     {
+        if (IsDryRun)
+        {
+            await ApplySelectedTweaksAsync();
+            return;
+        }
         var selected = _allTweaks.Where(t => t.IsSelected).ToList();
         if (selected.Count == 0)
         {

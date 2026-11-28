@@ -5,13 +5,17 @@ using WinVelo.Core.Safety;
 
 namespace WinVelo.Core.Engine.Handlers;
 
-public sealed class PowerShellActionHandler : IActionHandler
+public sealed class PowerShellActionHandler : IActionHandler, IUndoAwareActionHandler
 {
     public bool CanHandle(string actionType) =>
         actionType.Equals("PowerShell", StringComparison.OrdinalIgnoreCase) ||
         actionType.Equals("Script", StringComparison.OrdinalIgnoreCase);
 
-    public async Task<ActionResult> ExecuteAsync(ActionItem action, string tweakId, int actionIndex, ExecutionContext context)
+    public Task<ActionResult> ExecuteAsync(ActionItem action, string tweakId, int actionIndex, ExecutionContext context) =>
+        ExecuteWithUndoAsync(action, tweakId, actionIndex, context, Array.Empty<ActionItem>());
+
+    public async Task<ActionResult> ExecuteWithUndoAsync(ActionItem action, string tweakId, int actionIndex,
+        ExecutionContext context, IReadOnlyList<ActionItem> undoActions)
     {
         if (string.IsNullOrWhiteSpace(action.Script))
         {
@@ -35,6 +39,7 @@ public sealed class PowerShellActionHandler : IActionHandler
             TargetIdentifier = targetId,
             ExistedBefore = false,
             PreviousData = null,
+            UndoActions = undoActions.Where(a => CanHandle(a.Type)).ToList(),
             IsBaseline = true,
             AppliedAtUtc = DateTime.UtcNow
         };
@@ -98,6 +103,23 @@ public sealed class PowerShellActionHandler : IActionHandler
             return new ActionResult { Success = true, Message = "Dry run: PowerShell undo simulated." };
         }
 
+        if (record.UndoActions is { Count: > 0 })
+        {
+            var undoContext = new ExecutionContext
+            {
+                Registry = context.Registry, Services = context.Services, Tasks = context.Tasks, Shell = context.Shell,
+                Journal = context.Journal, BackupDirectory = context.BackupDirectory, IsDryRun = context.IsDryRun,
+                IsUndoOperation = true
+            };
+            foreach (var action in record.UndoActions)
+            {
+                if (!CanHandle(action.Type)) return ActionResult.Fail("Invalid script rollback action.");
+                var result = await ExecuteAsync(action, record.TweakId, record.ActionIndex, undoContext);
+                if (!result.Success) return result;
+            }
+            return ActionResult.Ok("Executed the saved PowerShell rollback plan.");
+        }
+
         if (!string.IsNullOrWhiteSpace(record.PreviousData))
         {
             try
@@ -125,7 +147,7 @@ public sealed class PowerShellActionHandler : IActionHandler
             }
         }
 
-        return new ActionResult { Success = true, Message = "No rollback script specified for PowerShell action." };
+        return new ActionResult { Success = false, Message = "No rollback script is saved for this PowerShell action. It has not been reverted." };
     }
 
     public ActionPreview Preview(ActionItem action, ExecutionContext context)

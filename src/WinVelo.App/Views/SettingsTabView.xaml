@@ -14,21 +14,21 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <StackPanel Grid.Row="0" Margin="0,0,0,20">
-            <TextBlock Text="{loc:Tr Main_Settings}" FontSize="{StaticResource FontSizeHeader}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+        <StackPanel Grid.Row="0" Margin="0,0,0,24">
+            <TextBlock Text="{loc:Tr Main_Settings}" FontSize="{StaticResource FontSizeHeader}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
             <TextBlock Text="{loc:Tr Settings_PreferencesExecutionSafetyAndApplication}"
                        FontSize="{StaticResource FontSizeBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
         </StackPanel>
 
         <!-- Content -->
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel MaxWidth="800" HorizontalAlignment="Left">
+            <StackPanel HorizontalAlignment="Stretch">
 
                 <!-- 1. Experience Level -->
                 <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                        BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,16">
+                        BorderThickness="1" CornerRadius="12" Padding="20" Margin="0,0,0,16">
                     <StackPanel>
-                        <TextBlock Text="{loc:Tr Settings_ExperienceLevel}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
+                        <TextBlock Text="{loc:Tr Settings_ExperienceLevel}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
                         <TextBlock Text="{loc:Tr Settings_ChooseHowMuchTechnicalDetail}"
                                    FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,12" />
 
@@ -44,7 +44,7 @@
                                     <RadioButton GroupName="ModeGroup" IsChecked="{Binding IsSimpleMode, Mode=OneWay}"
                                                  Command="{Binding SetSimpleModeCommand}"
                                                  AutomationProperties.Name="Simple mode selection"
-                                                 Content="{loc:Tr Settings_SimpleMode}" FontWeight="Bold" FontSize="{StaticResource FontSizeBody}" />
+                                                 Content="{loc:Tr Settings_SimpleMode}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeBody}" />
                                     <TextBlock Text="{loc:Tr Settings_CuratedPresetsAndSafeReversible}"
                                                FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="22,4,0,0" />
                                 </StackPanel>
@@ -56,7 +56,7 @@
                                     <RadioButton GroupName="ModeGroup" IsChecked="{Binding IsAdvancedMode, Mode=OneWay}"
                                                  Command="{Binding SetAdvancedModeCommand}"
                                                  AutomationProperties.Name="Advanced mode selection"
-                                                 Content="{loc:Tr Wizard_AdvancedMode}" FontWeight="Bold" FontSize="{StaticResource FontSizeBody}" />
+                                                 Content="{loc:Tr Wizard_AdvancedMode}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeBody}" />
                                     <TextBlock Text="{loc:Tr Settings_FullCatalogAccessWithRegistry}"
                                                FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="22,4,0,0" />
                                 </StackPanel>
@@ -67,9 +67,9 @@
 
                 <!-- 2. Safety & Execution -->
                 <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                        BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,16">
+                        BorderThickness="1" CornerRadius="12" Padding="20" Margin="0,0,0,16">
                     <StackPanel>
-                        <TextBlock Text="{loc:Tr Settings_SafetyExecution}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
+                        <TextBlock Text="{loc:Tr Settings_SafetyExecution}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
                         <TextBlock Text="{loc:Tr Settings_ConfigureExecutionGuardsAndCatalog}"
                                    FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,12" />
 
@@ -113,9 +113,9 @@
 
                 <!-- 3. Appearance & Setup -->
                 <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                        BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,16">
+                        BorderThickness="1" CornerRadius="12" Padding="20" Margin="0,0,0,16">
                     <StackPanel>
-                        <TextBlock Text="{loc:Tr Settings_InterfaceSetup}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
+                        <TextBlock Text="{loc:Tr Settings_InterfaceSetup}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
                         <TextBlock Text="{loc:Tr Settings_AppearanceAndFirstRunConfiguration}"
                                    FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,12" />
 
@@ -176,11 +176,38 @@
                     </StackPanel>
                 </Border>
 
-                <!-- 4. About WinVelo -->
+                <!-- 4. Updates -->
                 <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                        BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,16">
+                        BorderThickness="1" CornerRadius="12" Padding="20" Margin="0,0,0,16">
                     <StackPanel>
-                        <TextBlock Text="{loc:Tr Main_AboutWinvelo}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
+                        <TextBlock Text="{loc:Tr Settings_Updates}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
+                        <TextBlock Text="{loc:Tr Settings_UpdatesHint}"
+                                   FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                        <TextBlock Text="{Binding UpdateStatus}"
+                                   FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="{loc:Tr Settings_CheckForUpdates}"
+                                    Style="{DynamicResource ModernSecondaryBtn}"
+                                    Command="{Binding CheckForUpdatesCommand}"
+                                    AutomationProperties.AutomationId="CheckForUpdatesButton"
+                                    AutomationProperties.Name="Check for updates button"
+                                    Padding="12,6" FontSize="{StaticResource FontSizeCaption}" />
+                            <Button Content="{loc:Tr Settings_OpenReleasePage}"
+                                    Style="{DynamicResource ModernSecondaryBtn}"
+                                    Command="{Binding OpenReleasePageCommand}"
+                                    Visibility="{Binding UpdateAvailable, Converter={StaticResource BoolToVisConverter}}"
+                                    AutomationProperties.AutomationId="OpenReleasePageButton"
+                                    AutomationProperties.Name="Open release page button"
+                                    Padding="12,6" FontSize="{StaticResource FontSizeCaption}" Margin="8,0,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 5. About WinVelo -->
+                <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1" CornerRadius="12" Padding="20" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Main_AboutWinvelo}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
                         <TextBlock Text="{Binding VersionDisplay, StringFormat={loc:Tr Settings_Winvelo0AnHonestWindows}}"
                                    FontWeight="SemiBold" FontSize="{StaticResource FontSizeBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
                         <TextBlock Text="{Binding OsDescription, StringFormat={loc:Tr Settings_OperatingSystem0}}"

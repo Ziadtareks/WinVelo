@@ -16,6 +16,15 @@ namespace WinVelo.Tests.ModuleTests;
 public class ToolboxAndAppsTests
 {
     [Fact]
+    public async Task UnknownFix_IsReportedAsFailureWithoutExecutingAnything()
+    {
+        var shell = new FakeShellService();
+        var result = await new FixService(shell).RunFixAsync("does-not-exist", new OperationRunner());
+        Assert.Equal(1, result.FailedCount);
+        Assert.Empty(shell.ExecutedScripts);
+    }
+
+    [Fact]
     public async Task CleanerService_ScanCategories_ReturnsWhitelistedLocations()
     {
         var fakeSvc = new FakeServicesService();

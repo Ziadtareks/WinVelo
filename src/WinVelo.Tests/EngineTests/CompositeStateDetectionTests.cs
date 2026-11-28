@@ -23,6 +23,21 @@ public sealed class CompositeStateDetectionTests
         _detector = new StateDetector(_registry, _services, _tasks);
     }
 
+    [Theory]
+    [InlineData("Service", "Start", false)]
+    [InlineData("Service", "Stop", true)]
+    [InlineData("Task", "Enable", false)]
+    [InlineData("Task", "Disable", true)]
+    public async Task MissingComponent_OnlySatisfiesADisableRequest(string type, string operation, bool expected)
+    {
+        var tweak = new TweakDefinition
+        {
+            Id = "test.missing." + type + operation,
+            Apply = new() { new() { Type = type, Operation = operation, ServiceName = "MissingService", TaskName = "MissingTask" } }
+        };
+        Assert.Equal(expected ? TweakState.Applied : TweakState.NotApplied, await _detector.DetectTweakStateAsync(tweak));
+    }
+
     [Fact]
     public async Task MultiRegistryTweak_AllMatch_ReportsApplied()
     {

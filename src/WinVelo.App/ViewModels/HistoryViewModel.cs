@@ -353,43 +353,55 @@ public sealed partial class HistoryViewModel : ObservableObject
         }
 
         var catalog = _tweakService.LoadCatalog();
-        var tweakIds = session.Records.Select(r => r.TweakId).Where(id => !string.IsNullOrEmpty(id)).Distinct();
-        var sessionTweaks = catalog.Where(t => tweakIds.Contains(t.Id, StringComparer.OrdinalIgnoreCase)).ToList();
+        var activeRecords = _tweakService.GetAllSessions().FirstOrDefault(s => s.SessionId == session.SessionId)?.Records
+            .Where(r => !r.IsReverted).ToList() ?? new List<JournalActionRecord>();
+        var tweakIds = activeRecords.Select(r => r.TweakId).Where(id => !string.IsNullOrEmpty(id)).Distinct(StringComparer.OrdinalIgnoreCase);
+        var sessionTweaks = tweakIds.Select(id => catalog.FirstOrDefault(t => string.Equals(t.Id, id, StringComparison.OrdinalIgnoreCase))
+            ?? new TweakDefinition { Id = id, Name = id, Category = "History" }).ToList();
+        if (sessionTweaks.Count == 0)
+        {
+            RefreshHistory();
+            return;
+        }
 
         if (_executionDialog != null && sessionTweaks.Count > 0)
         {
             await _executionDialog.OpenPreviewAsync(
                 title: LocalizationManager.T("Undo Session — {0}", session.SessionId),
-                description: LocalizationManager.T("Revert all {0} actions across {1} tweak(s) recorded in this session.", session.TotalActions, sessionTweaks.Count),
+                description: LocalizationManager.T("Revert all {0} actions across {1} tweak(s) recorded in this session.", activeRecords.Count, sessionTweaks.Count),
                 notice: LocalizationManager.T("All baseline registry values and service configurations from this session will be restored."),
                 confirmText: LocalizationManager.T("Confirm & Revert Session"),
                 tweaks: sessionTweaks,
                 isUndo: true,
-                onConfirmed: async (_) =>
+                onConfirmed: async (selected) =>
                 {
                     var underlying = new RollbackJournalSession
                     {
                         SessionId = session.SessionId,
                         StartedAtUtc = session.StartedAtUtc,
                         IsCompleted = session.IsCompleted,
+                        Mode = session.Mode,
+                        AppVersion = session.AppVersion,
                         Records = session.Records.ToList()
                     };
-                    var result = await _tweakService.RollbackSessionAsync(underlying);
+                    var result = await Task.Run(() => _tweakService.RollbackSessionAsync(underlying, selected.Select(t => t.Id).ToList()));
+                    var remainingRecords = _tweakService.GetAllSessions().FirstOrDefault(s => s.SessionId == session.SessionId)?.Records;
                     var healthReport = await _tweakService.CheckServicingHealthAsync();
                     var report = new OperationExecutionReport
                     {
                         Title = LocalizationManager.T("Undo Session {0}", session.SessionId),
                         StartTime = DateTime.UtcNow,
                         EndTime = DateTime.UtcNow,
-                        Results = sessionTweaks.Select(t => new OperationItemResult
+                        Results = selected.Select(t => new OperationItemResult
                         {
                             Id = t.Id,
                             Name = t.Name,
-                            Status = result.Success ? OperationItemStatus.Restored : OperationItemStatus.Failed,
+                            Status = remainingRecords != null && remainingRecords.Where(r => string.Equals(r.TweakId, t.Id, StringComparison.OrdinalIgnoreCase)).All(r => r.IsReverted)
+                                ? OperationItemStatus.Restored : OperationItemStatus.Failed,
                             Reason = result.Message
                         }).ToList()
                     };
-                    _executionDialog.ShowResult(sessionTweaks, report, healthReport, isUndo: true);
+                    _executionDialog.ShowResult(selected, report, healthReport, isUndo: true);
                     RefreshHistory();
                 });
             return;
@@ -406,10 +418,12 @@ public sealed partial class HistoryViewModel : ObservableObject
                 SessionId = session.SessionId,
                 StartedAtUtc = session.StartedAtUtc,
                 IsCompleted = session.IsCompleted,
+                Mode = session.Mode,
+                AppVersion = session.AppVersion,
                 Records = session.Records.ToList()
             };
 
-            var result = await _tweakService.RollbackSessionAsync(underlying);
+            var result = await Task.Run(() => _tweakService.RollbackSessionAsync(underlying));
             StatusMessage = result.Success
                 ? LocalizationManager.T("Session {0} reverted successfully.", session.SessionId)
                 : LocalizationManager.T("Session undo partially failed: {0}", result.Message ?? LocalizationManager.T("Some actions could not be reverted"));
@@ -596,7 +610,7 @@ public sealed partial class HistoryViewModel : ObservableObject
 
         try
         {
-            string exportDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WinVelo", "Exports");
+            string exportDir = Path.Combine(WinVeloStoragePaths.GetStorageRoot(TestModeManager.IsTestMode), "Exports");
             Directory.CreateDirectory(exportDir);
             string filePath = Path.Combine(exportDir, $"session-{session.SessionId}.txt");
             File.WriteAllText(filePath, ExportedLogContent);

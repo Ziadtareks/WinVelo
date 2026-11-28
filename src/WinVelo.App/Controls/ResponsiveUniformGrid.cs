@@ -23,7 +23,8 @@ public class ResponsiveUniformGrid : UniformGrid
     {
         if (!double.IsInfinity(constraint.Width) && constraint.Width > 0 && MinItemWidth > 0)
         {
-            int cols = Math.Max(1, (int)Math.Floor(constraint.Width / MinItemWidth));
+            // Do not reserve empty columns when there are fewer cards than the width permits.
+            int cols = Math.Max(1, Math.Min(InternalChildren.Count, (int)Math.Floor(constraint.Width / MinItemWidth)));
             if (Columns != cols)
             {
                 Columns = cols;

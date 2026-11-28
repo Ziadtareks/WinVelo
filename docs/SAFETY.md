@@ -29,7 +29,7 @@ flowchart TD
 ### 1. Verification of System Restore Points
 - Windows restricts restore point creation if one has been created within the past 24 hours (or if System Protection is disabled on the system drive).
 - WinVelo queries existing restore points before initiating creation.
-- After calling the Win32 `SRSetRestorePointW` API, WinVelo re-queries the system to verify that a **new** restore point was actually created.
+- After running `Checkpoint-Computer`, WinVelo re-queries the system to verify a **new sequence number**. A fixed retention limit can remove an older point, so the total point count need not increase.
 - If creation failed or was skipped by Windows, WinVelo displays a confirmation dialog asking the user whether to proceed using the `.reg` backup only or cancel. It never continues silently.
 
 ### 2. Write-Ahead Rollback Journal (WAL)
@@ -39,14 +39,14 @@ flowchart TD
 - **Non-existent keys**: If a registry value or key did not exist before the tweak was applied, `existedBefore: false` is recorded. Rollback performs a deletion rather than leaving arbitrary data behind.
 
 ### 3. Registry Backup Files (`.reg`)
-- For every registry modification, WinVelo generates an independent `.reg` file containing the previous state.
+- Before changing an existing registry key, WinVelo attempts to export its previous state to a `.reg` file. Newly created values and keys are tracked in the rollback journal, including whether they existed before.
 - Even if WinVelo is uninstalled or unable to run, the user can double-click the exported `.reg` file to restore settings using the standard Windows Registry Editor.
 
 ### 4. Smart Cleaner Whitelist Safety
 - The Smart Cleaner module strictly enforces a non-destructive directory whitelist:
   - `%TEMP%` (Current User Temp)
   - `%SYSTEMROOT%\Temp` (Windows System Temp)
-  - `%SYSTEMROOT%\Prefetch` (Prefetch cache)
+  - `%SYSTEMROOT%\SoftwareDistribution\Download` (Windows Update download cache)
   - `%LOCALAPPDATA%\CrashDumps` (Application crash dumps)
 - It provides size previews before any file deletion occurs.
 - System files, user documents, browser histories, and arbitrary directories are physically impossible to select or delete.

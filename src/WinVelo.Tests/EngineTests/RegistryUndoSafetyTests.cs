@@ -86,6 +86,27 @@ public sealed class RegistryUndoSafetyTests : IDisposable
     }
 
     [Fact]
+    public async Task LegacyJournalTarget_RestoresTheOriginalValueAtTheOriginalKey()
+    {
+        var journal = new RollbackJournalManager(_dir);
+        journal.StartSession();
+        journal.RecordActionWriteAhead(new JournalActionRecord
+        {
+            TweakId = "legacy.test", ActionType = "Registry",
+            TargetIdentifier = $"HKLM\\{PolicyKey}|Setting",
+            ExistedBefore = true, PreviousValueKind = "DWord", PreviousData = "7"
+        });
+        journal.CompleteSession();
+        _registry.SetValue("HKLM", PolicyKey, "Setting", 1, "DWord");
+
+        var result = await Runner(_registry).UndoTweakAsync(new TweakDefinition { Id = "legacy.test" });
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(7, _registry.GetValue("HKLM", PolicyKey, "Setting"));
+        Assert.False(_registry.KeyExists("HKLM", @"SOFTWARE\Policies\WinVeloTest"));
+    }
+
+    [Fact]
     public async Task UndoOfTweakThatCreatedAKey_KeepsValuesOthersAddedToThatKey()
     {
         var runner = Runner(_registry);

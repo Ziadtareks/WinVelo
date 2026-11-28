@@ -271,8 +271,10 @@ public sealed class JournalCrashRecoveryTests : IDisposable
         Assert.Empty(_journal.GetUnfinishedSessions());
     }
 
-    [Fact]
-    public async Task MainViewModel_CheckUnfinishedSessionsOnStartup_OpensDialogAndRollsBack()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MainViewModel_CheckUnfinishedSessionsOnStartup_OpensDialogAndRollsBack(bool incompleteRollback)
     {
         // Setup mid-apply unfinished session
         string hive = "HKCU";
@@ -333,11 +335,21 @@ public sealed class JournalCrashRecoveryTests : IDisposable
         Assert.True(mainVm.IsRecoveryDialogOpen);
         Assert.Contains("1 actions were applied to [pref.guirecovery]", mainVm.RecoveryDialogMessage);
 
+        if (incompleteRollback)
+            _journal.RecordActionWriteAhead(new JournalActionRecord { TweakId = "test.missing.undo", ActionType = "PowerShell", TargetIdentifier = "unrecoverable script" });
+
         // 2. Click rollback recovery
         await mainVm.RollbackRecoveryCommand.ExecuteAsync(null);
 
-        Assert.False(mainVm.IsRecoveryDialogOpen);
+        Assert.Equal(incompleteRollback, mainVm.IsRecoveryDialogOpen);
         Assert.Equal(100, Convert.ToInt32(_fakeRegistry.GetValue(hive, subKey, "SettingX")));
+        if (incompleteRollback)
+        {
+            Assert.NotEmpty(_journal.GetUnfinishedSessions());
+            Assert.Contains("error", mainVm.RecoveryDialogMessage, StringComparison.OrdinalIgnoreCase);
+            mainVm.KeepRecovery();
+            Assert.False(mainVm.IsRecoveryDialogOpen);
+        }
         Assert.Empty(_journal.GetUnfinishedSessions());
     }
 

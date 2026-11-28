@@ -43,7 +43,19 @@ public sealed class ServiceActionHandler : IActionHandler, IStateCaptureHandler
 
         // Rule #1 (Upstream WinUtil #5140): If a Windows Service does not exist on the machine,
         // SKIP it silently and mark the action as Succeeded (Skipped - Service not installed).
-        bool exists = context.Services.ServiceExists(action.ServiceName);
+        bool exists;
+        string previousStartup;
+        string previousState;
+        try
+        {
+            exists = context.Services.ServiceExists(action.ServiceName);
+            previousStartup = exists ? context.Services.GetStartupType(action.ServiceName) : string.Empty;
+            previousState = exists ? context.Services.GetState(action.ServiceName) : string.Empty;
+        }
+        catch (Exception ex)
+        {
+            return Task.FromResult(new ActionResult { Success = false, Message = $"Could not capture service baseline for {action.ServiceName}: {ex.Message}" });
+        }
         if (!exists)
         {
             return Task.FromResult(new ActionResult
@@ -52,9 +64,6 @@ public sealed class ServiceActionHandler : IActionHandler, IStateCaptureHandler
                 Message = string.Format(ServiceMessages.NotInstalled, action.ServiceName)
             });
         }
-
-        string previousStartup = context.Services.GetStartupType(action.ServiceName);
-        string previousState = context.Services.GetState(action.ServiceName);
 
         var existingBaseline = context.Journal.FindExistingBaselineRecord(tweakId, action.ServiceName);
         bool isBaseline = existingBaseline == null;
@@ -97,10 +106,12 @@ public sealed class ServiceActionHandler : IActionHandler, IStateCaptureHandler
                                 // fall back to writing the Start DWORD directly in HKLM\SYSTEM\CurrentControlSet\Services\<ServiceName>.
                                 int startDword = action.StartupType.ToLowerInvariant() switch
                                 {
+                                    "boot" => 0,
+                                    "system" => 1,
                                     "automatic" => 2,
                                     "manual" => 3,
                                     "disabled" => 4,
-                                    _ => 3
+                                    _ => throw new ArgumentException($"Unknown service startup type: {action.StartupType}")
                                 };
 
                                 try
@@ -115,6 +126,7 @@ public sealed class ServiceActionHandler : IActionHandler, IStateCaptureHandler
                                     return Task.FromResult(new ActionResult
                                     {
                                         Success = false,
+                                        JournalRecord = context.IsUndoOperation ? null : journalRecord,
                                         Message = string.Format(ServiceMessages.ChangeFailed, action.ServiceName, regEx.Message)
                                     });
                                 }
@@ -132,6 +144,7 @@ public sealed class ServiceActionHandler : IActionHandler, IStateCaptureHandler
                             return Task.FromResult(new ActionResult
                             {
                                 Success = false,
+                                JournalRecord = context.IsUndoOperation ? null : journalRecord,
                                 Message = string.Format(ServiceMessages.StartFailed, action.ServiceName, ex.Message)
                             });
                         }
@@ -147,6 +160,7 @@ public sealed class ServiceActionHandler : IActionHandler, IStateCaptureHandler
                             return Task.FromResult(new ActionResult
                             {
                                 Success = false,
+                                JournalRecord = context.IsUndoOperation ? null : journalRecord,
                                 Message = string.Format(ServiceMessages.StopFailed, action.ServiceName, ex.Message)
                             });
                         }
@@ -161,6 +175,7 @@ public sealed class ServiceActionHandler : IActionHandler, IStateCaptureHandler
                 return Task.FromResult(new ActionResult
                 {
                     Success = false,
+                    JournalRecord = context.IsUndoOperation ? null : journalRecord,
                     Message = string.Format(ServiceMessages.ChangeFailed, action.ServiceName, ex.Message)
                 });
             }
@@ -175,6 +190,7 @@ public sealed class ServiceActionHandler : IActionHandler, IStateCaptureHandler
 
     public Task<ActionResult> UndoAsync(JournalActionRecord record, ExecutionContext context)
     {
+        if (context.IsDryRun) return Task.FromResult(ActionResult.Ok("Dry run: service undo previewed."));
         if (!context.Services.ServiceExists(record.TargetIdentifier))
         {
             return Task.FromResult(new ActionResult
@@ -195,15 +211,17 @@ public sealed class ServiceActionHandler : IActionHandler, IStateCaptureHandler
         catch
         {
             // Fallback to registry write on undo
-            int startDword = startup.ToLowerInvariant() switch
-            {
-                "automatic" => 2,
-                "manual" => 3,
-                "disabled" => 4,
-                _ => 3
-            };
             try
             {
+                int startDword = startup.ToLowerInvariant() switch
+                {
+                    "boot" => 0,
+                    "system" => 1,
+                    "automatic" => 2,
+                    "manual" => 3,
+                    "disabled" => 4,
+                    _ => throw new ArgumentException($"Unknown service startup type: {startup}")
+                };
                 string svcKey = $@"SYSTEM\CurrentControlSet\Services\{record.TargetIdentifier}";
                 context.Registry.SetValue("HKLM", svcKey, "Start", startDword, "DWord");
             }

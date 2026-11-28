@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\WinVelo.Core\WinVelo.Core.csproj" />
+    <InternalsVisibleTo Include="WinVelo.Tests" />
   </ItemGroup>
 
 </Project>

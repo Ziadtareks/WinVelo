@@ -338,8 +338,12 @@ public sealed class UndoEngineTests : IDisposable
         Assert.Equal(1, report.FailedCount);
         var res = report.Results.First();
         Assert.Equal(TweakExecutionStatus.FailedRollbackIncomplete, res.Status);
+        Assert.Empty(_journal.GetUnfinishedSessions());
+        Assert.True(Assert.Single(_journal.GetAllSessions()).IsCompleted);
         Assert.Equal("Failed (rollback incomplete)", res.DisplayStatus);
         Assert.Contains("Rollback incomplete", res.Message);
+        Assert.Contains(_journal.GetAllSessions().SelectMany(s => s.Records),
+            r => r.ActionType == "FaultyAction" && !r.IsReverted);
     }
 
     [Fact]
@@ -528,6 +532,120 @@ public sealed class UndoEngineTests : IDisposable
 
         await _runner.UndoTweakAsync(tweak);
         Assert.Empty(_journal.GetUnfinishedSessions());
+    }
+
+    [Fact]
+    public async Task SelectiveSessionRollback_PreservesInheritedBaselineAndIgnoresStaleCard()
+    {
+        const string key = @"Software\WinVeloSharedBaseline";
+        _fakeRegistry.SetValue("HKCU", key, "Value", 0, "DWord");
+        TweakDefinition Make(string id, int value) => new()
+        {
+            Id = id, Apply = new() { new() { Type = "Registry", Hive = "HKCU", Key = key,
+                ValueName = "Value", Operation = "Set", ValueKind = "DWord", Data = JsonSerializer.SerializeToElement(value) } }
+        };
+        await _runner.ApplyBatchAsync(new[] { Make("test.shared.a", 1), Make("test.shared.b", 2) });
+        var staleCard = Assert.Single(_journal.GetAllSessions());
+
+        Assert.True((await _runner.RollbackSessionAsync(staleCard, new[] { "test.shared.a" })).Success);
+        Assert.Equal(2, _fakeRegistry.GetValue("HKCU", key, "Value"));
+        Assert.True((await _runner.RollbackSessionAsync(staleCard, new[] { "test.shared.b" })).Success);
+        Assert.Equal(0, _fakeRegistry.GetValue("HKCU", key, "Value"));
+        Assert.All(Assert.Single(_journal.GetAllSessions()).Records, record => Assert.True(record.IsReverted));
+        Assert.True((await _runner.RollbackSessionAsync(staleCard)).Success);
+        Assert.Equal(0, _fakeRegistry.GetValue("HKCU", key, "Value"));
+    }
+
+    [Fact]
+    public async Task SessionRollback_RunsPersistedScriptUndoOnceAfterReopeningJournal()
+    {
+        var tweak = new TweakDefinition
+        {
+            Id = "test.script.session", Name = "Script session",
+            Apply = new() { new() { Type = "PowerShell", Script = "apply one" }, new() { Type = "PowerShell", Script = "apply two" } },
+            Undo = new() { new() { Type = "PowerShell", Script = "undo one" }, new() { Type = "PowerShell", Script = "undo two" } }
+        };
+        await _runner.ApplyBatchAsync(new[] { tweak });
+        _fakeShell.ExecutedScripts.Clear();
+        var reopened = new RollbackJournalManager(_tempJournalDir);
+        var session = Assert.Single(reopened.GetAllSessions());
+
+        var result = await _runner.RollbackSessionAsync(session);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(new[] { "undo one", "undo two" }, _fakeShell.ExecutedScripts);
+        Assert.All(reopened.GetAllSessions().Single().Records, record => Assert.True(record.IsReverted));
+    }
+
+    [Fact]
+    public async Task SessionRollback_WithoutScriptUndoKeepsTheRecordAndReportsFailure()
+    {
+        await _runner.ApplyBatchAsync(new[] { new TweakDefinition
+        {
+            Id = "test.script.irreversible", Apply = new() { new() { Type = "PowerShell", Script = "apply" } }
+        } });
+        var result = await _runner.RollbackSessionAsync(_journal.GetAllSessions().Single());
+        Assert.False(result.Success);
+        Assert.False(_journal.GetAllSessions().Single().Records.Single().IsReverted);
+    }
+
+    [Fact]
+    public async Task DryRunUndo_LeavesSystemAndJournalUnchanged()
+    {
+        var tweak = new TweakDefinition
+        {
+            Id = "test.dry.undo", Apply = new() { new() { Type = "Registry", Hive = "HKCU", Key = @"Software\WinVeloDryUndo", ValueName = "Value", Operation = "Set", ValueKind = "DWord", Data = JsonSerializer.SerializeToElement(1) } }
+        };
+        await _runner.ApplyBatchAsync(new[] { tweak });
+        var session = _journal.GetAllSessions().Single();
+        string path = Path.Combine(_tempJournalDir, $"session-{session.SessionId}.json");
+        string before = File.ReadAllText(path);
+        var dryContext = new Core.Engine.ExecutionContext
+        {
+            Registry = _fakeRegistry, Services = _fakeServices, Tasks = _fakeTasks, Shell = _fakeShell,
+            Journal = _journal, IsDryRun = true
+        };
+        var dryRunner = new TweakRunner(_handlers, dryContext, _fakeRestore, _detector);
+        Assert.True((await dryRunner.UndoTweakAsync(tweak)).Success);
+        Assert.True((await dryRunner.RollbackSessionAsync(session)).Success);
+        Assert.Equal(1, _fakeRegistry.GetValue("HKCU", @"Software\WinVeloDryUndo", "Value"));
+        Assert.Equal(before, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task CancelledQueuedBatch_DoesNotReplaceTheRunningSession()
+    {
+        var pausing = new PausingHandler();
+        var runner = new TweakRunner(new[] { pausing }, _context, _fakeRestore, _detector);
+        var tweak = new TweakDefinition { Id = "test.concurrent", Apply = new() { new() { Type = "Pause" } } };
+        var running = runner.ApplyBatchAsync(new[] { tweak });
+        await pausing.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        try
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runner.ApplyBatchAsync(new[] { tweak },
+                cancellationToken: new System.Threading.CancellationToken(true)));
+            Assert.Single(_journal.GetAllSessions());
+        }
+        finally { pausing.Continue.TrySetResult(true); }
+        await running;
+        Assert.True(_journal.GetAllSessions().Single().IsCompleted);
+    }
+
+    private sealed class PausingHandler : IActionHandler
+    {
+        public TaskCompletionSource<bool> Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<bool> Continue { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool CanHandle(string actionType) => actionType == "Pause";
+        public async Task<ActionResult> ExecuteAsync(ActionItem action, string tweakId, int actionIndex, Core.Engine.ExecutionContext context)
+        {
+            var record = new JournalActionRecord { TweakId = tweakId, ActionType = "Pause", TargetIdentifier = "pause" };
+            context.Journal.RecordActionWriteAhead(record);
+            Entered.TrySetResult(true);
+            await Continue.Task;
+            return new ActionResult { Success = true, JournalRecord = record };
+        }
+        public Task<ActionResult> UndoAsync(JournalActionRecord record, Core.Engine.ExecutionContext context) => Task.FromResult(ActionResult.Ok());
+        public ActionPreview Preview(ActionItem action, Core.Engine.ExecutionContext context) => new();
     }
 
     private sealed class FaultyHandler : IActionHandler

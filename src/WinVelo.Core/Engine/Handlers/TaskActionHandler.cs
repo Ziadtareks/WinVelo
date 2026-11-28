@@ -78,8 +78,9 @@ public sealed class TaskActionHandler : IActionHandler
             {
                 return Task.FromResult(new ActionResult
                 {
-                    Success = true,
-                    Message = $"[WARN] Task '{path}\\{action.TaskName}' action failed: {ex.Message} (skipped)"
+                    Success = false,
+                    Message = $"Task '{path}\\{action.TaskName}' action failed: {ex.Message}",
+                    JournalRecord = context.IsUndoOperation ? null : journalRecord
                 });
             }
         }
@@ -93,6 +94,7 @@ public sealed class TaskActionHandler : IActionHandler
 
     public Task<ActionResult> UndoAsync(JournalActionRecord record, ExecutionContext context)
     {
+        if (context.IsDryRun) return Task.FromResult(ActionResult.Ok("Dry run: scheduled task undo previewed."));
         string[] parts = record.TargetIdentifier.Split('\\');
         string taskName = parts[^1];
         string taskPath = string.Join('\\', parts[..^1]);
@@ -120,7 +122,10 @@ public sealed class TaskActionHandler : IActionHandler
                 context.Tasks.DisableTask(taskPath, taskName);
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            return Task.FromResult(ActionResult.Fail($"Task '{taskPath}\\{taskName}' undo failed: {ex.Message}"));
+        }
 
         return Task.FromResult(new ActionResult { Success = true });
     }

@@ -322,6 +322,34 @@ public sealed class HonestResultReportingTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TweaksDryRun_ToggleAndReviewNeverExecuteChanges(bool multiSelect)
+    {
+        TestModeManager.EnableTestMode();
+        var tweak = new TweakDefinition { Id = "test.preview", Name = "Preview", Category = "UI", Risk = "Safe" };
+        var service = new FakeReportingTweakService(new List<TweakDefinition> { tweak });
+        var dialog = new UnifiedExecutionDialogViewModel(service);
+        var vm = new TweaksViewModel(service, new OperationRunner(), executionDialog: dialog) { IsDryRun = true };
+        var card = Assert.Single(vm.FilteredTweaks);
+        await vm.ScanSystemStateAsync();
+        vm.IsScanning = false;
+        if (multiSelect)
+        {
+            card.IsSelected = true;
+            await vm.ReviewAndApplySelectedAsync();
+            if (dialog.IsPreviewOpen) await dialog.ConfirmPreviewAsync();
+        }
+        else
+        {
+            await vm.ToggleTweakAsync(card);
+        }
+
+        Assert.Equal(0, service.ApplyCalls);
+        Assert.Equal(0, service.UndoCalls);
+    }
+
     private sealed class FakeReportingTweakService : ITweakService
     {
         private readonly List<TweakDefinition> _catalog;
@@ -334,6 +362,8 @@ public sealed class HonestResultReportingTests : IDisposable
         }
 
         public BackupManager BackupManager { get; }
+        public int ApplyCalls { get; private set; }
+        public int UndoCalls { get; private set; }
 
         public void SetApplyResults(List<OperationItemResult> results) => _resultsToReturn = results;
 
@@ -346,6 +376,7 @@ public sealed class HonestResultReportingTests : IDisposable
 
         public Task<OperationExecutionReport> ApplyTweaksAsync(IReadOnlyList<TweakDefinition> tweaks, IOperationRunner runner, CancellationToken cancellationToken = default)
         {
+            ApplyCalls++;
             var report = new OperationExecutionReport
             {
                 Title = "ApplyTweaks",
@@ -358,6 +389,7 @@ public sealed class HonestResultReportingTests : IDisposable
 
         public Task<OperationExecutionReport> UndoTweaksAsync(IReadOnlyList<TweakDefinition> tweaks, IOperationRunner runner, CancellationToken cancellationToken = default)
         {
+            UndoCalls++;
             var report = new OperationExecutionReport
             {
                 Title = "UndoTweaks",

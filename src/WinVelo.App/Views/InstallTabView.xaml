@@ -13,33 +13,73 @@
 
     <Grid Background="Transparent">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" /> <!-- Top Search & Manager Bar -->
-            <RowDefinition Height="Auto" /> <!-- Category Filter Bar -->
+            <RowDefinition Height="Auto" /> <!-- Page Header -->
+            <RowDefinition Height="Auto" /> <!-- Unified Filter & Category Bar -->
             <RowDefinition Height="*" />    <!-- Responsive Apps Grid -->
             <RowDefinition Height="Auto" /> <!-- Sticky Selection Footer (appears only when HasSelection) -->
         </Grid.RowDefinitions>
 
-        <!-- Top Search, Manager & Upgrade Bar -->
-        <Border Grid.Row="0" Background="{DynamicResource BgCardBrush}"
+        <!-- ==================== PAGE HEADER ==================== -->
+        <Grid Grid.Row="0" Margin="24,24,24,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                <TextBlock Text="{loc:Tr Main_Apps}"
+                           FontSize="{StaticResource FontSizeHeader}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock Text="{Binding StatusMessage}"
+                           AutomationProperties.AutomationId="AppsStatusMessage"
+                           TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusMessage}"
+                           FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}"
+                           Margin="0,4,0,0" />
+            </StackPanel>
+
+            <!-- Right: Busy State & Apps Count -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <ProgressBar IsIndeterminate="True" Width="80" Height="4" Margin="0,0,10,0" VerticalAlignment="Center"
+                             Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+                <ui:Button AutomationProperties.AutomationId="CancelAppOperationButton"
+                           AutomationProperties.Name="Cancel"
+                           Appearance="Secondary" Icon="{ui:SymbolIcon Dismiss24}"
+                           Content="{loc:Tr Apps_Cancel}" Command="{Binding CancelOperationCommand}"
+                           Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"
+                           MinHeight="36" VerticalAlignment="Center" Margin="0,0,10,0" Padding="12,6" />
+                <Border Background="{DynamicResource StatusDefaultBgBrush}"
+                        BorderBrush="{DynamicResource StatusDefaultBorderBrush}"
+                        BorderThickness="1" CornerRadius="12" Padding="10,4" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding FilteredApps.Count, StringFormat={loc:Tr Apps_0Apps}}"
+                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" />
+                </Border>
+            </StackPanel>
+        </Grid>
+
+        <!-- ==================== UNIFIED SEARCH, MANAGER & CATEGORY BAR ==================== -->
+        <Border Grid.Row="1" Margin="24,0,24,16"
+                Background="{DynamicResource BgCardBrush}"
                 BorderBrush="{DynamicResource BorderSubtleBrush}"
-                BorderThickness="0,0,0,1" Padding="16,10">
-            <DockPanel LastChildFill="False">
-                <WrapPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                BorderThickness="1" CornerRadius="8" Padding="16,12">
+            <StackPanel>
+                <!-- Controls Row -->
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <!-- Search Input (AutomationId="TopSearchBox" for UI tests) -->
                     <ui:TextBox AutomationProperties.AutomationId="TopSearchBox"
                                 AutomationProperties.Name="Search applications"
                                 PlaceholderText="{loc:Tr Apps_SearchApplications}"
                                 Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
-                                Width="220" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                Icon="{ui:SymbolIcon Search24}"
+                                Width="240" MinHeight="36" Margin="0,0,12,8" VerticalAlignment="Center" />
 
                     <!-- Package Manager Selector -->
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,8">
                         <TextBlock Text="{loc:Tr Apps_PackageManager}" VerticalAlignment="Center" Margin="0,0,8,0"
                                    FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" />
                         <ComboBox ItemsSource="{Binding AvailablePackageManagers}"
                                   SelectedItem="{Binding PackageManager, Mode=TwoWay}"
                                   AutomationProperties.Name="Package Manager"
-                                  Width="120" VerticalAlignment="Center" />
+                                  Width="128" MinHeight="36" VerticalAlignment="Center" />
                     </StackPanel>
 
                     <!-- Upgrade All Button -->
@@ -47,75 +87,96 @@
                                AutomationProperties.Name="Upgrade All Apps"
                                Appearance="Secondary" Icon="{ui:SymbolIcon ArrowSync24}"
                                Content="{loc:Tr Apps_UpgradeAll}" Command="{Binding UpgradeAllCommand}"
-                               VerticalAlignment="Center" Margin="0,0,8,0" Padding="12,5" />
+                               MinHeight="36" VerticalAlignment="Center" Margin="0,0,0,8" Padding="14,6" />
                 </WrapPanel>
 
-                <!-- Right: Active Status / Apps Count -->
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <!-- Result of the last install/uninstall/upgrade (also shows "winget is not installed" etc.) -->
-                    <TextBlock Text="{Binding StatusMessage}"
-                               AutomationProperties.AutomationId="AppsStatusMessage"
-                               MaxWidth="420" TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusMessage}"
-                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
-                               VerticalAlignment="Center" Margin="0,0,10,0" />
-                    <ProgressBar IsIndeterminate="True" Width="80" Height="4" Margin="0,0,10,0" VerticalAlignment="Center"
-                                 Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
-                    <ui:Button AutomationProperties.AutomationId="CancelAppOperationButton"
-                               AutomationProperties.Name="Cancel"
-                               Appearance="Secondary" Icon="{ui:SymbolIcon Dismiss24}"
-                               Content="{loc:Tr Apps_Cancel}" Command="{Binding CancelOperationCommand}"
-                               Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"
-                               VerticalAlignment="Center" Margin="0,0,10,0" Padding="10,4" />
-                    <Border Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="10" Padding="10,3" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding FilteredApps.Count, StringFormat={loc:Tr Apps_0Apps}}"
-                                   FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" />
-                    </Border>
-                </StackPanel>
-            </DockPanel>
+                <!-- Subtle Divider -->
+                <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,2,0,10" Opacity="0.7" />
+
+                <!-- Category Filter Pills (with Active Selection State) -->
+                <ListBox ItemsSource="{Binding Categories}"
+                         SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
+                         AutomationProperties.Name="Filter by category"
+                         Background="Transparent" BorderThickness="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="12,5" />
+                            <Setter Property="Margin" Value="0,0,6,4" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                            <Setter Property="FontSize" Value="12" />
+                            <Setter Property="FontWeight" Value="Medium" />
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="PillBorder"
+                                                Background="Transparent"
+                                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="6"
+                                                MinHeight="30"
+                                                Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="PillBorder" Property="Background" Value="{DynamicResource BgCardHoverBrush}" />
+                                                <Setter TargetName="PillBorder" Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="PillBorder" Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                                <Setter TargetName="PillBorder" Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Converter={StaticResource Tr}}" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </StackPanel>
         </Border>
 
-        <!-- Category Filter Bar -->
-        <Border Grid.Row="1" Background="{DynamicResource BgCardBrush}"
-                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1"
-                Padding="16,8">
-            <ItemsControl ItemsSource="{Binding Categories}">
+        <!-- ==================== RESPONSIVE APPS GRID ==================== -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,0,24,24">
+            <ItemsControl ItemsSource="{Binding FilteredApps}" Margin="-6,0,-6,0">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <WrapPanel Orientation="Horizontal" />
+                        <controls:ResponsiveUniformGrid MinItemWidth="260" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <ui:Button Content="{Binding}" Margin="0,0,6,4" Padding="12,4"
-                                   AutomationProperties.Name="{Binding StringFormat='Category: {0}'}"
-                                   Command="{Binding DataContext.SelectCategoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                   CommandParameter="{Binding}" />
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </Border>
-
-        <!-- Apps List: Responsive Grid that never scrolls horizontally -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="16,12">
-            <ItemsControl ItemsSource="{Binding FilteredApps}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <controls:ResponsiveUniformGrid MinItemWidth="280" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border Background="{DynamicResource BgCardBrush}"
-                                BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="8" Margin="4" Padding="12,10"
+                        <Border BorderThickness="1" CornerRadius="8" Margin="6" Padding="14,12"
                                 ToolTip="{Binding Description}">
                             <Border.Style>
                                 <Style TargetType="Border">
+                                    <Setter Property="Background" Value="{DynamicResource BgCardBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
                                     <Style.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
                                             <Setter Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}" />
                                             <Setter Property="Background" Value="{DynamicResource BgCardHoverBrush}" />
                                         </Trigger>
+                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+                                        </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
@@ -125,7 +186,7 @@
                                     <ColumnDefinition Width="Auto" /> <!-- Checkbox -->
                                     <ColumnDefinition Width="Auto" /> <!-- Icon Tile -->
                                     <ColumnDefinition Width="*" />    <!-- Name, Category, State Badge -->
-                                    <ColumnDefinition Width="Auto" /> <!-- Action / Link -->
+                                    <ColumnDefinition Width="Auto" /> <!-- Website Link -->
                                 </Grid.ColumnDefinitions>
 
                                 <!-- Selection Checkbox -->
@@ -138,22 +199,22 @@
                                 <!-- App Icon Tile -->
                                 <Border Grid.Column="1" Background="{Binding IconBackground}"
                                         BorderBrush="{Binding IconBorder}" BorderThickness="1"
-                                        CornerRadius="8" Width="40" Height="40" Margin="0,0,10,0"
+                                        CornerRadius="8" Width="38" Height="38" Margin="0,0,12,0"
                                         VerticalAlignment="Center" ClipToBounds="True">
                                     <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <!-- Real Extracted Windows Exe Icon from Disk -->
-                                        <Image FlowDirection="LeftToRight" Source="{Binding IconImage}" Width="28" Height="28"
+                                        <Image FlowDirection="LeftToRight" Source="{Binding IconImage}" Width="26" Height="26"
                                                RenderOptions.BitmapScalingMode="HighQuality"
                                                Visibility="{Binding HasIconImage, Converter={StaticResource BoolToVis}}" />
 
                                         <!-- Authentic SVG Vector Logo -->
-                                        <Viewbox FlowDirection="LeftToRight" Width="22" Height="22"
+                                        <Viewbox FlowDirection="LeftToRight" Width="20" Height="20"
                                                  Visibility="{Binding HasSvgIcon, Converter={StaticResource BoolToVis}}">
                                             <Path Data="{Binding SvgIconPath}" Fill="White" Stretch="Uniform" />
                                         </Viewbox>
 
                                         <!-- Vector Symbol Fallback -->
-                                        <ui:SymbolIcon Symbol="{Binding IconSymbol}" Foreground="White" FontSize="18"
+                                        <ui:SymbolIcon Symbol="{Binding IconSymbol}" Foreground="White" FontSize="17"
                                                        Visibility="{Binding HasSymbolIcon, Converter={StaticResource BoolToVis}}" />
                                     </Grid>
                                 </Border>
@@ -162,25 +223,26 @@
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13"
                                                Foreground="{DynamicResource TextPrimaryBrush}"
-                                               ToolTip="{Binding Name}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                               ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
 
                                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <!-- State Badge: Installed / Not installed / Update available -->
                                         <Border Background="{Binding StateBadgeBackground}"
                                                 BorderBrush="{Binding StateBadgeBorder}"
                                                 BorderThickness="1"
-                                                CornerRadius="8" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding StateText, Converter={StaticResource Tr}}" FontSize="9" FontWeight="Bold"
+                                                CornerRadius="4" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding StateText, Converter={StaticResource Tr}}" FontSize="10" FontWeight="SemiBold"
                                                        Foreground="{Binding StateBadgeForeground}" />
                                         </Border>
 
                                         <TextBlock Text="{Binding Category, Converter={StaticResource Tr}}" FontSize="11"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                   Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                                     </WrapPanel>
                                 </StackPanel>
 
                                 <!-- Official Website Link Button -->
-                                <ui:Button Grid.Column="3" Appearance="Transparent" Padding="4" Margin="4,0,0,0"
+                                <ui:Button Grid.Column="3" Appearance="Transparent" Padding="6" Margin="6,0,0,0"
+                                           MinWidth="32" MinHeight="32"
                                            AutomationProperties.Name="{Binding Name, StringFormat='Visit website for {0}'}"
                                            Icon="{ui:SymbolIcon Globe20}" ToolTip="{loc:Tr Apps_VisitOfficialWebsite}"
                                            Command="{Binding DataContext.OpenAppWebsiteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -192,14 +254,15 @@
             </ItemsControl>
         </ScrollViewer>
 
-        <!-- Sticky Selection Bar (Appears ONLY when there is a selection) -->
+        <!-- ==================== STICKY SELECTION FOOTER ==================== -->
         <Border Grid.Row="3" Background="{DynamicResource BgCardBrush}"
                 BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0"
-                Padding="16,10"
+                Padding="24,12"
                 Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
             <DockPanel LastChildFill="False">
-                <!-- Left: Selected Count Text -->
-                <TextBlock DockPanel.Dock="Left" Text="{Binding SelectionStatusText}"
+                <!-- Left: Selected Count -->
+                <TextBlock DockPanel.Dock="Left"
+                           Text="{Binding SelectedCount, StringFormat={loc:Tr Config_Selected0}}"
                            FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
                            VerticalAlignment="Center" />
 
@@ -209,19 +272,19 @@
                                AutomationProperties.Name="Install Selected Apps"
                                Appearance="Primary" Icon="{ui:SymbolIcon ArrowDownload24}"
                                Content="{Binding SelectionStatusText}" Command="{Binding InstallSelectedCommand}"
-                               Margin="0,0,8,0" Padding="14,6" FontWeight="SemiBold" />
+                               MinHeight="36" Margin="0,0,8,0" Padding="16,6" FontWeight="SemiBold" />
 
                     <ui:Button AutomationProperties.AutomationId="UninstallSelectedButton"
                                AutomationProperties.Name="Uninstall Selected Apps"
                                Appearance="Secondary" Icon="{ui:SymbolIcon Delete24}"
                                Content="{loc:Tr Apps_UninstallSelected}" Command="{Binding UninstallSelectedCommand}"
-                               Margin="0,0,8,0" Padding="12,6" />
+                               MinHeight="36" Margin="0,0,8,0" Padding="14,6" />
 
                     <Button Style="{DynamicResource ModernGhostBtn}"
                             AutomationProperties.AutomationId="ClearAppSelectionButton"
                             AutomationProperties.Name="Clear App Selection"
                             Content="{loc:Tr Apps_Clear}" Command="{Binding ClearSelectionCommand}"
-                            Padding="8,4" VerticalAlignment="Center" />
+                            MinHeight="36" Padding="12,6" VerticalAlignment="Center" />
                 </StackPanel>
             </DockPanel>
         </Border>

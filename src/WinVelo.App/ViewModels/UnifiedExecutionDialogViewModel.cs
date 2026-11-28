@@ -37,27 +37,37 @@ public sealed partial class PreviewSubcategoryGroup : ObservableObject
     [RelayCommand]
     public void SelectAll()
     {
+        bool changed = false;
         foreach (var item in Items)
         {
-            if (item.IsSelectable)
+            if (item.IsSelectable && !item.IsSelected)
             {
                 item.IsSelected = true;
+                changed = true;
             }
         }
-        OnSelectionChanged?.Invoke();
+        if (changed)
+        {
+            OnSelectionChanged?.Invoke();
+        }
     }
 
     [RelayCommand]
     public void SelectNone()
     {
+        bool changed = false;
         foreach (var item in Items)
         {
-            if (item.IsSelectable)
+            if (item.IsSelectable && item.IsSelected)
             {
                 item.IsSelected = false;
+                changed = true;
             }
         }
-        OnSelectionChanged?.Invoke();
+        if (changed)
+        {
+            OnSelectionChanged?.Invoke();
+        }
     }
 }
 
@@ -120,9 +130,27 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
     public ObservableCollection<ProfilePreviewItemModel> PreviewItems { get; } = new();
     public ObservableCollection<PreviewSubcategoryGroup> ItemGroups { get; } = new();
     public ObservableCollection<ExcludedPreviewItemModel> ExcludedItems { get; } = new();
+    public ObservableCollection<IrreversibleItemModel> SelectedIrreversibleItems { get; } = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanConfirmPreview))]
+    [NotifyCanExecuteChangedFor(nameof(ConfirmPreviewCommand))]
+    private bool _requiresIrreversibleAcknowledgement;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanConfirmPreview))]
+    [NotifyCanExecuteChangedFor(nameof(ConfirmPreviewCommand))]
+    private bool _isIrreversibleAcknowledged;
+
+    [ObservableProperty]
+    private string _irreversibleWarningHeader = LocalizationManager.T("Irreversible Action Warning");
+
+    public bool CanConfirmPreview => !RequiresIrreversibleAcknowledgement || IsIrreversibleAcknowledged;
 
     private Func<List<TweakDefinition>, Task>? _onConfirmedCallback;
     private Action? _onCancelledCallback;
+    private string _selectionFingerprint = string.Empty;
+    private int _previewGeneration;
 
     // RESULT DIALOG PROPERTIES
     [ObservableProperty]
@@ -157,6 +185,78 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
         _activityTracker = activityTracker;
     }
 
+    private void OnPreviewSelectionChanged()
+    {
+        IsIrreversibleAcknowledged = false;
+        UpdateSummary();
+    }
+
+    private string ComputeSelectionFingerprint() =>
+        $"undo={IsUndo}\n" + string.Join("\n", PreviewItems
+            .Where(i => i.IsSelected && (!i.IsAlreadyApplied || IsUndo))
+            .Select(i => $"{i.Id}:{i.Tweak.Reversible}:{i.Tweak.IrreversibleReason}"));
+
+    private static string GetIrreversibleReason(TweakDefinition tweak) =>
+        !string.IsNullOrWhiteSpace(tweak.IrreversibleReason)
+            ? tweak.IrreversibleReason
+            : LocalizationManager.T("Permanent system modification.");
+
+    private void RefreshIrreversibleState()
+    {
+        var irreversible = IsUndo
+            ? new List<TweakDefinition>()
+            : PreviewItems
+                .Where(i => i.IsSelected && !i.IsAlreadyApplied && !i.Tweak.Reversible)
+                .Select(i => i.Tweak)
+                .ToList();
+
+        bool sameList = SelectedIrreversibleItems.Count == irreversible.Count;
+        if (sameList)
+        {
+            for (int index = 0; index < irreversible.Count; index++)
+            {
+                var existing = SelectedIrreversibleItems[index];
+                var candidate = irreversible[index];
+                if (!string.Equals(existing.Id, candidate.Id, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(existing.Name, candidate.Name, StringComparison.Ordinal) ||
+                    !string.Equals(existing.Reason, GetIrreversibleReason(candidate), StringComparison.Ordinal))
+                {
+                    sameList = false;
+                    break;
+                }
+            }
+        }
+
+        if (!sameList)
+        {
+            SelectedIrreversibleItems.Clear();
+            foreach (var tweak in irreversible)
+            {
+                SelectedIrreversibleItems.Add(new IrreversibleItemModel
+                {
+                    Id = tweak.Id,
+                    Name = tweak.Name,
+                    Reason = GetIrreversibleReason(tweak)
+                });
+            }
+        }
+
+        RequiresIrreversibleAcknowledgement = SelectedIrreversibleItems.Count > 0;
+        IrreversibleWarningHeader = SelectedIrreversibleItems.Count switch
+        {
+            0 => LocalizationManager.T("Irreversible Action Warning"),
+            1 => LocalizationManager.T("Irreversible Action — {0}", SelectedIrreversibleItems[0].Name),
+            _ => LocalizationManager.T("Irreversible Actions Warning ({0} tweaks)", SelectedIrreversibleItems.Count)
+        };
+
+        if (!RequiresIrreversibleAcknowledgement && IsIrreversibleAcknowledged)
+        {
+            IsIrreversibleAcknowledged = false;
+        }
+
+        ConfirmPreviewCommand.NotifyCanExecuteChanged();
+    }
+
     public void UpdateSummary()
     {
         int toApply = PreviewItems.Count(i => i.IsSelected && (!i.IsAlreadyApplied || IsUndo));
@@ -171,6 +271,15 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
         {
             PreviewSummaryText = LocalizationManager.T("{0} to apply · {1} already applied (skipped) · {2} need a restart", toApply, alreadyApplied, needRestart);
         }
+
+        string fingerprint = ComputeSelectionFingerprint();
+        if (!string.Equals(fingerprint, _selectionFingerprint, StringComparison.Ordinal))
+        {
+            _selectionFingerprint = fingerprint;
+            IsIrreversibleAcknowledged = false;
+        }
+
+        RefreshIrreversibleState();
     }
 
     public async Task OpenPreviewAsync(
@@ -184,6 +293,8 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
         Action? onCancelled = null,
         IReadOnlyList<ExcludedPresetTweak>? excludedTweaks = null)
     {
+        int previewGeneration = ++_previewGeneration;
+
         PreviewTitle = title;
         PreviewDescription = description;
         PreviewNotice = notice;
@@ -195,6 +306,11 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
         PreviewItems.Clear();
         ItemGroups.Clear();
         ExcludedItems.Clear();
+        SelectedIrreversibleItems.Clear();
+        RequiresIrreversibleAcknowledgement = false;
+        IsIrreversibleAcknowledged = false;
+        IrreversibleWarningHeader = LocalizationManager.T("Irreversible Action Warning");
+        _selectionFingerprint = string.Empty;
         IsPreviewLoading = true;
         IsPreviewOpen = true;
 
@@ -214,7 +330,7 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
                 RequiresExplorerRestart = t.RequiresExplorerRestart,
                 IsSelected = true
             };
-            item.OnSelectionChanged = UpdateSummary;
+            item.OnSelectionChanged = OnPreviewSelectionChanged;
             previewList.Add(item);
         }
 
@@ -233,7 +349,7 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
             var grp = new PreviewSubcategoryGroup
             {
                 Subcategory = group.Key,
-                OnSelectionChanged = UpdateSummary
+                OnSelectionChanged = OnPreviewSelectionChanged
             };
             foreach (var item in group)
             {
@@ -276,6 +392,11 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
         {
             foreach (var item in previewList)
             {
+                if (_previewGeneration != previewGeneration)
+                {
+                    return;
+                }
+
                 try
                 {
                     var state = _tweakService != null
@@ -283,6 +404,11 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
                         : TweakState.NotApplied;
                     System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
                     {
+                        if (_previewGeneration != previewGeneration)
+                        {
+                            return;
+                        }
+
                         if (isUndo)
                         {
                             item.StateText = state switch
@@ -338,21 +464,40 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
 
             System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
             {
+                if (_previewGeneration != previewGeneration)
+                {
+                    return;
+                }
+
                 IsPreviewLoading = false;
                 UpdateSummary();
             });
         });
     }
 
-    [RelayCommand]
+    private bool CanExecuteConfirmPreview() => CanConfirmPreview;
+
+    [RelayCommand(CanExecute = nameof(CanExecuteConfirmPreview))]
     public async Task ConfirmPreviewAsync()
     {
-        IsPreviewOpen = false;
+        UpdateSummary();
+        if (!CanConfirmPreview)
+        {
+            return;
+        }
 
         var selected = PreviewItems
             .Where(i => i.IsSelected && (!i.IsAlreadyApplied || IsUndo))
             .Select(i => i.Tweak)
             .ToList();
+
+        if (!IsUndo && selected.Any(t => !t.Reversible) && !IsIrreversibleAcknowledged)
+        {
+            return;
+        }
+
+        IsPreviewOpen = false;
+        IsIrreversibleAcknowledged = false;
 
         if (selected.Count == 0)
         {
@@ -373,6 +518,7 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
     public void CancelPreview()
     {
         IsPreviewOpen = false;
+        IsIrreversibleAcknowledged = false;
         _onCancelledCallback?.Invoke();
     }
 

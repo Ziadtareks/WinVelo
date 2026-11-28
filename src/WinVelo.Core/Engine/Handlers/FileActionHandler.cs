@@ -1,4 +1,5 @@
 using WinVelo.Core.Models;
+using WinVelo.Core.Safety;
 
 namespace WinVelo.Core.Engine.Handlers;
 
@@ -22,7 +23,7 @@ public sealed class FileActionHandler : IActionHandler
             return Task.FromResult(new ActionResult { Success = false, Message = $"Security violation: Root '{action.AllowedRoot}' is not in the safe allow-list." });
         }
 
-        if (context.IsDryRun)
+        if (context.IsDryRun || TestModeManager.IsTestMode)
         {
             return Task.FromResult(new ActionResult { Success = true });
         }

@@ -25,6 +25,32 @@ public sealed partial class WinVeloUiTests
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
+    private delegate bool EnumWindowsCallback(IntPtr window, IntPtr parameter);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(IntPtr window);
+
+    private static Window[] GetAppWindows(Application app, UIA3Automation automation)
+    {
+        // Avoid querying unrelated desktop UIA providers, which can stall the entire desktop search.
+        var handles = new List<IntPtr>();
+        Assert.True(EnumWindows((handle, _) =>
+        {
+            GetWindowThreadProcessId(handle, out uint processId);
+            if (processId == app.ProcessId && IsWindowVisible(handle)) handles.Add(handle);
+            return true;
+        }, IntPtr.Zero), "Could not enumerate the application's native windows.");
+        return handles.Select(handle => automation.FromHandle(handle).AsWindow()).ToArray();
+    }
+
     public WinVeloUiTests(ITestOutputHelper output)
     {
         _output = output;
@@ -89,7 +115,7 @@ public sealed partial class WinVeloUiTests
 
     private static void AssertNoErrorDialogs(Application app, UIA3Automation automation)
     {
-        var windows = app.GetAllTopLevelWindows(automation);
+        var windows = GetAppWindows(app, automation);
         foreach (var win in windows)
         {
             string title = win.Title ?? string.Empty;
@@ -139,20 +165,21 @@ public sealed partial class WinVeloUiTests
         Thread.Sleep(600);
     }
 
-    private static (Application App, UIA3Automation Automation, Window Window) LaunchAppInTestMode()
+    private static (Application App, UIA3Automation Automation, Window Window) LaunchAppInTestMode(string language = "en")
     {
         string solutionDir = FindSolutionRoot();
-        string exePath = Path.Combine(solutionDir, "src", "WinVelo.App", "bin", "Debug", "net10.0-windows", "WinVelo.exe");
+        string configuration = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar)).Parent!.Name;
+        string exePath = Path.Combine(solutionDir, "src", "WinVelo.App", "bin", configuration, "net10.0-windows", "WinVelo.exe");
         if (!File.Exists(exePath))
         {
-            exePath = Path.Combine(solutionDir, "src", "WinVelo.App", "bin", "Debug", "net10.0-windows", "WinVelo.App.exe");
+            exePath = Path.Combine(solutionDir, "src", "WinVelo.App", "bin", configuration, "net10.0-windows", "WinVelo.App.exe");
         }
         Assert.True(File.Exists(exePath), $"Executable not found at {exePath}");
 
         var psi = new ProcessStartInfo
         {
             FileName = exePath,
-            Arguments = "--test-mode",
+            Arguments = "--test-mode --lang " + language,
             UseShellExecute = false
         };
 
@@ -160,7 +187,7 @@ public sealed partial class WinVeloUiTests
         var automation = new UIA3Automation();
         var window = Retry.WhileNull(() =>
         {
-            var topWindows = app.GetAllTopLevelWindows(automation);
+            var topWindows = GetAppWindows(app, automation);
             return topWindows.FirstOrDefault(w =>
                 (!string.IsNullOrEmpty(w.Title) && w.Title.Contains("WinVelo")) ||
                 w.AutomationId == "WinVeloMainWindow")
@@ -281,6 +308,17 @@ public sealed partial class WinVeloUiTests
             Thread.Sleep(400);
             SafeSetText(topSearch, string.Empty);
             Thread.Sleep(300);
+
+            // Category pills must filter as well as display their selected state.
+            var browsers = window.FindFirstDescendant(cf => cf.ByControlType(ControlType.ListItem).And(cf.ByName("Browsers")));
+            Assert.NotNull(browsers);
+            SafeInvoke(browsers);
+            Thread.Sleep(300);
+            Assert.NotNull(window.FindFirstDescendant(cf => cf.ByName("Google Chrome")));
+            Assert.Null(window.FindFirstDescendant(cf => cf.ByName("Discord")));
+            SafeInvoke(window.FindFirstDescendant(cf => cf.ByControlType(ControlType.ListItem).And(cf.ByName("All"))));
+            Thread.Sleep(300);
+            Assert.NotNull(window.FindFirstDescendant(cf => cf.ByName("Discord")));
         }
         finally
         {
@@ -458,7 +496,50 @@ public sealed partial class WinVeloUiTests
                 Thread.Sleep(300);
             }
 
-            _output.WriteLine("[UI-AUDIT] All 5 tabs and dialogs captured cleanly in test mode.");
+            NavigateTab(window, "Settings");
+            CaptureViewScreenshot(window, screenshotsDir, "settings.png");
+            SafeInvoke(window.FindFirstDescendant(cf => cf.ByAutomationId("ToggleThemeButton")));
+            Thread.Sleep(400);
+            CaptureViewScreenshot(window, screenshotsDir, "settings-light.png");
+
+            AssertNoErrorDialogs(app, automation);
+            _output.WriteLine("[UI-AUDIT] All 5 tabs, settings and light theme captured in test mode.");
+        }
+        finally
+        {
+            automation.Dispose();
+            app.Close();
+        }
+    }
+
+    [Fact]
+    public void Test_10_Layout_ArabicLightAtMinimumWidth()
+    {
+        string screenshotsDir = Path.Combine(Path.GetTempPath(), "WinVelo-Audit-Screenshots");
+        Directory.CreateDirectory(screenshotsDir);
+        var (app, automation, window) = LaunchAppInTestMode("ar");
+        try
+        {
+            SafeInvoke(window.FindFirstDescendant(cf => cf.ByAutomationId("ToggleThemeButton")));
+            Thread.Sleep(400);
+            foreach (var (tab, file) in new[] { ("Settings", "settings-ar-light.png"), ("Home", "dashboard-ar-light.png"), ("Tools", "tools-ar-light.png"), ("Tweaks", "tweaks-ar-light.png") })
+            {
+                NavigateTab(window, tab);
+                CaptureViewScreenshot(window, screenshotsDir, file);
+            }
+            Assert.True(SetWindowPos(window.Properties.NativeWindowHandle, IntPtr.Zero, 40, 40, 960, 720, 0x0040));
+            Thread.Sleep(400);
+            foreach (string id in new[] { "TweaksSearchBox", "MultiSelectModeButton", "RecommendedOnlyToggle", "RiskFilterComboBox", "StatusFilterComboBox", "ShowExperimentalTweaksCheckBox" })
+            {
+                var control = window.FindFirstDescendant(cf => cf.ByAutomationId(id));
+                Assert.NotNull(control);
+                var bounds = control.BoundingRectangle;
+                var windowBounds = window.BoundingRectangle;
+                Assert.True(bounds.Width > 0 && bounds.Height > 0 && bounds.Left >= windowBounds.Left && bounds.Right <= windowBounds.Right && bounds.Bottom <= windowBounds.Bottom,
+                    $"Filter '{id}' is clipped at the minimum window width: {bounds}.");
+            }
+            CaptureViewScreenshot(window, screenshotsDir, "tweaks-ar-light-compact.png");
+            AssertNoErrorDialogs(app, automation);
         }
         finally
         {
@@ -534,10 +615,11 @@ public sealed partial class WinVeloUiTests
     public void Test_08_FirstRunWizard_ModalAndKeyboardNavigation()
     {
         string solutionDir = FindSolutionRoot();
-        string exePath = Path.Combine(solutionDir, "src", "WinVelo.App", "bin", "Debug", "net10.0-windows", "WinVelo.exe");
+        string configuration = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar)).Parent!.Name;
+        string exePath = Path.Combine(solutionDir, "src", "WinVelo.App", "bin", configuration, "net10.0-windows", "WinVelo.exe");
         if (!File.Exists(exePath))
         {
-            exePath = Path.Combine(solutionDir, "src", "WinVelo.App", "bin", "Debug", "net10.0-windows", "WinVelo.App.exe");
+            exePath = Path.Combine(solutionDir, "src", "WinVelo.App", "bin", configuration, "net10.0-windows", "WinVelo.App.exe");
         }
 
         var psi = new ProcessStartInfo
@@ -553,7 +635,7 @@ public sealed partial class WinVeloUiTests
         {
             var window = Retry.WhileNull(() =>
             {
-                var topWindows = app.GetAllTopLevelWindows(automation);
+                var topWindows = GetAppWindows(app, automation);
                 return topWindows.FirstOrDefault(w =>
                     (!string.IsNullOrEmpty(w.Title) && w.Title.Contains("WinVelo")) ||
                     w.AutomationId == "WinVeloMainWindow")
@@ -606,15 +688,14 @@ public sealed partial class WinVeloUiTests
         // ==================== 1. SCREENSHOT INTEGRITY (>= 20KB, VARIANCE > 25, NO DUPLICATE MD5) ====================
         string[] requiredScreenshots =
         {
-            "home.png", "tweaks.png", "apps.png", "tools.png", "history.png", "settings.png", "wizard.png", "preview.png", "overview.png",
-            Path.Combine("light", "home.png"),
-            Path.Combine("light", "tweaks.png"),
-            Path.Combine("light", "apps.png"),
-            Path.Combine("light", "tools.png"),
-            Path.Combine("light", "history.png"),
-            Path.Combine("light", "settings.png"),
-            Path.Combine("light", "wizard.png"),
-            Path.Combine("light", "preview.png")
+            "home.png", "tweaks.png", "apps.png", "tools.png", "history.png", "settings.png", "preview.png",
+            Path.Combine("ar", "home.png"),
+            Path.Combine("ar", "tweaks.png"),
+            Path.Combine("ar", "apps.png"),
+            Path.Combine("ar", "tools.png"),
+            Path.Combine("ar", "history.png"),
+            Path.Combine("ar", "settings.png"),
+            Path.Combine("ar", "preview.png")
         };
 
         var seenHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

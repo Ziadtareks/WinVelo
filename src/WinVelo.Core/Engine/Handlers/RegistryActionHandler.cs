@@ -72,10 +72,10 @@ public sealed class RegistryActionHandler : IActionHandler, IStateCaptureHandler
             ActionIndex = actionIndex,
             ActionType = action.Type,
             TargetIdentifier = targetId,
-            ExistedBefore = valueExisted,
+            ExistedBefore = isBaseline ? valueExisted : existingBaseline!.ExistedBefore,
             PreviousValueKind = isBaseline ? previousKind : existingBaseline!.PreviousValueKind,
             PreviousData = isBaseline ? SerializeData(previousData) : existingBaseline!.PreviousData,
-            KeyCreated = !keyExisted,
+            KeyCreated = isBaseline ? !keyExisted : existingBaseline!.KeyCreated,
             IsBaseline = isBaseline,
             AppliedAtUtc = DateTime.UtcNow
         };
@@ -147,6 +147,7 @@ public sealed class RegistryActionHandler : IActionHandler, IStateCaptureHandler
                 return Task.FromResult(new ActionResult
                 {
                     Success = false,
+                    JournalRecord = context.IsUndoOperation ? null : journalRecord,
                     Message = $"Windows blocked the change to {normHive}\\{normKey} (Tamper Protection or TrustedInstaller permissions): {ex.Message}"
                 });
             }
@@ -155,6 +156,7 @@ public sealed class RegistryActionHandler : IActionHandler, IStateCaptureHandler
                 return Task.FromResult(new ActionResult
                 {
                     Success = false,
+                    JournalRecord = context.IsUndoOperation ? null : journalRecord,
                     Message = $"Registry error on {normHive}\\{normKey}: {ex.Message}"
                 });
             }
@@ -169,15 +171,19 @@ public sealed class RegistryActionHandler : IActionHandler, IStateCaptureHandler
 
     public Task<ActionResult> UndoAsync(JournalActionRecord record, ExecutionContext context)
     {
-        string[] parts = record.TargetIdentifier.Split('\\');
-        if (parts.Length < 2)
+        if (context.IsDryRun) return Task.FromResult(ActionResult.Ok("Dry run: registry undo previewed."));
+        string target = record.TargetIdentifier;
+        int hiveSeparator = target.IndexOf('\\');
+        int valueSeparator = target.IndexOf('|'); // Journals from 1.0.1 used key|value.
+        if (valueSeparator < 0) valueSeparator = target.LastIndexOf('\\');
+        if (hiveSeparator <= 0 || valueSeparator <= hiveSeparator)
         {
             return Task.FromResult(new ActionResult { Success = false, Message = "Invalid target identifier." });
         }
 
-        string rawHive = parts[0];
-        string valueName = parts[^1];
-        string rawKey = string.Join('\\', parts[1..^1]);
+        string rawHive = target[..hiveSeparator];
+        string valueName = target[(valueSeparator + 1)..];
+        string rawKey = target[(hiveSeparator + 1)..valueSeparator];
 
         var (hive, key) = RegistryPathHelper.Normalize(rawHive, rawKey);
         if (valueName == "@") valueName = string.Empty;

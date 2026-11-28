@@ -94,8 +94,10 @@ public sealed partial class ToolboxViewModel : ObservableObject
         _memoryOptimizer = memoryOptimizer;
         _networkOptimizer = networkOptimizer;
 
-        LoadToolsData();
+        InitializationTask = LoadToolsDataAsync();
     }
+
+    public Task InitializationTask { get; private set; }
 
     [RelayCommand]
     private void SelectTool(string toolName)
@@ -197,8 +199,9 @@ public sealed partial class ToolboxViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task RunFixAsync(SystemFixDefinition fix)
+    private async Task RunFixAsync(SystemFixDefinition? fix)
     {
+        if (fix == null) return;
         if (!WinVelo.App.Services.AppAdminGuard.EnsureAdmin("run system maintenance fixes"))
         {
             FixStatusText = LocalizationManager.T("Administrator privileges required to run fixes.");
@@ -214,8 +217,9 @@ public sealed partial class ToolboxViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task ApplyDnsAsync(DnsProviderDefinition provider)
+    private async Task ApplyDnsAsync(DnsProviderDefinition? provider)
     {
+        if (provider == null) return;
         if (!WinVelo.App.Services.AppAdminGuard.EnsureAdmin("change DNS settings"))
         {
             DnsStatusText = LocalizationManager.T("Administrator privileges required to change DNS settings.");
@@ -240,8 +244,9 @@ public sealed partial class ToolboxViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task TestDnsLatencyAsync(DnsProviderDefinition provider)
+    private async Task TestDnsLatencyAsync(DnsProviderDefinition? provider)
     {
+        if (provider == null) return;
         DnsStatusText = LocalizationManager.T("Pinging {0}...", provider.PrimaryDns);
         await Task.Yield();
         int ping = await Task.Run(async () => await _dnsService.PingDnsAsync(provider.PrimaryDns));
@@ -359,31 +364,48 @@ public sealed partial class ToolboxViewModel : ObservableObject
     [RelayCommand]
     private async Task ToggleNagleAsync(object? parameter)
     {
-        if (_isRefreshingStates) return;
+        if (_isRefreshingStates)
+        {
+            OnPropertyChanged(nameof(IsNagleDisabled));
+            return;
+        }
+
         if (!WinVelo.App.Services.AppAdminGuard.EnsureAdmin("modify network packet optimization"))
         {
+            NetworkStatusText = LocalizationManager.T("Administrator privileges required to modify network settings.");
+            OnPropertyChanged(nameof(IsNagleDisabled));
             return;
         }
 
         bool target = parameter is bool b ? b : !IsNagleDisabled;
-        NetworkStatusText = $"{(target ? "Disabling Nagle's Algorithm (TCPNoDelay)" : "Restoring default TCP packet batching")}...";
+        NetworkStatusText = target
+            ? LocalizationManager.T("Disabling Nagle's Algorithm (TCPNoDelay)...")
+            : LocalizationManager.T("Restoring default TCP packet batching...");
         await Task.Yield();
 
         bool ok = await Task.Run(async () => await _networkOptimizer.SetNagleAlgorithmStateAsync(target));
         if (ok)
         {
             IsNagleDisabled = await Task.Run(async () => await _networkOptimizer.DetectNagleAlgorithmDisabledAsync());
+            OnPropertyChanged(nameof(IsNagleDisabled));
             NetworkStatusText = IsNagleDisabled
                 ? LocalizationManager.T("Nagle's Algorithm Disabled: TCPNoDelay active on active network adapter(s).")
                 : LocalizationManager.T("Standard TCP packet batching restored.");
         }
         else
         {
+            OnPropertyChanged(nameof(IsNagleDisabled));
             NetworkStatusText = LocalizationManager.T("Failed to update network adapter TCP parameters.");
         }
     }
 
     public async void LoadToolsData()
+    {
+        InitializationTask = LoadToolsDataAsync();
+        await InitializationTask;
+    }
+
+    public async Task LoadToolsDataAsync()
     {
         await Task.Yield();
         _isRefreshingStates = true;

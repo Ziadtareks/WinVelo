@@ -8,6 +8,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- *Settings → Updates*: a manual **Check for updates** button. It contacts GitHub only when clicked, shows the latest version, and links to the release page. It never downloads or installs an update automatically.
+- *Tools → Power Plan*: switch between Balanced and the hidden Ultimate Performance plan. Switching to Balanced restores the Windows default without deleting power schemes.
+- *Tools*: an official O&O ShutUp10++ link. WinVelo opens the vendor page only and never downloads or runs the binary.
+- `performance.system.storage-sense-disable`: port the missing WinUtil Storage Sense disable tweak. The catalog now has 141 tweaks.
+
+### Changed
+- Updated `docs/UPSTREAM.md` to the October 19, 2026 WinUtil audit (`7514faf`), with honest counts for ported tweaks, UI controls, and the curated 36-app catalog.
+
+## [1.0.3] - 2026-10-19
+
+Maintenance release: two apps that could not be installed through Chocolatey, a build error that would have failed CI, a quieter source checker, and corrected release notes. No tweak was added or removed.
+
+### Changed
+- Repository cleanup: removed internal audit and working documents, the unused `Catalog/Apps/apps.winget.json`, the VM test scripts, and screenshot variants that the README does not use. The screenshot capture now writes only the seven screenshots shown in the README, in English and Arabic.
+
+### Fixed
+- Chocolatey ids for WhatsApp (`whatsapp`) and Battle.net (`battle.net`) do not exist on community.chocolatey.org, so both apps are winget-only now. With Chocolatey selected they were skipped with a clear message; nothing was installed wrongly.
+- `SmokeTests.cs` violated two xUnit analyzer rules (xUnit2029), so `dotnet build -p:TreatWarningsAsErrors=true` (the CI setting) failed. Caught by running the CI steps locally.
+- `tools/SourceChecker` reported pages that block automated requests (HTTP 403/429, for example Cloudflare) as failures. They are now warnings that ask for a manual browser check; the five affected elevenforum.com links were verified by hand and are alive.
+- README, CHANGELOG and `docs/RELEASING.md` no longer claim that v1.0.2 ships a build provenance attestation. It does not: GitHub Actions is disabled for the account, so v1.0.2 was built locally, and this release is built locally for the same reason.
+
 ## [1.0.2] - 2026-10-19
 
 Safety, security and release-integrity fixes from a full audit (see `docs/AUDIT_v1.0.2.md`). No tweak was added or removed.
@@ -19,7 +41,7 @@ Safety, security and release-integrity fixes from a full audit (see `docs/AUDIT_
 - `WinVelo.exe --test-mode` no longer asks for administrator rights. In normal mode WinVelo asks once at startup; if you say no, it opens read-only.
 - `winvelo-cli --self-test` runs in simulation unless `--real-mode` is given, like every other command.
 - Registry backups (`.reg`) are kept in `%APPDATA%\WinVelo\Backups` instead of `%TEMP%`, which cleaners empty.
-- Releases are built by GitHub Actions and ship `WinVelo-vX.Y.Z-portable.zip.sha256`, `SHA256SUMS.txt` and a build provenance attestation. An optional SignPath signing step is ready but off until a certificate exists.
+- Release assets ship `WinVelo-vX.Y.Z-portable.zip.sha256` and `SHA256SUMS.txt`. The release workflow (GitHub Actions build, build provenance attestation, optional SignPath signing) is ready, but it could not run for v1.0.2: GitHub Actions is disabled for the account, so v1.0.2 was built locally and has **no attestation**. Until Actions is restored, releases are built locally with `build\publish.ps1` and have hash files only.
 - The installed-apps check (`winget list`, which may go online) runs when you open the Apps page, not at startup.
 - Package updates: CommunityToolkit.Mvvm 8.4.2, Microsoft.Extensions 10.0.13, Serilog 4.4.0.
 
@@ -158,9 +180,10 @@ This is the first honest public beta release of WinVelo. This release completely
   - Read-only tool collecting app version, OS build, journal summary, tweak states, and sanitized logs.
   - Automatic privacy scrubbing: strips usernames, machine names, and user paths outside `%APPDATA%\WinVelo`.
 - **Comprehensive Host Manual Test Plan**:
-  - Published `docs/MANUAL_TEST_PLAN.md` with structured checklists, exact Settings paths, and explicit STOP line boundaries for safe physical host testing.
+  - Manual host testing used structured checklists, exact Settings paths, and explicit STOP line boundaries for safe physical host testing.
 
-[Unreleased]: https://github.com/Ziadtareks/WinVelo/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/Ziadtareks/WinVelo/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/Ziadtareks/WinVelo/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/Ziadtareks/WinVelo/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Ziadtareks/WinVelo/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Ziadtareks/WinVelo/releases/tag/v1.0.0

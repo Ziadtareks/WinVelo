@@ -34,6 +34,56 @@ public sealed class JournalDurabilityTests : IDisposable
     };
 
     [Fact]
+    public async Task OperationLease_SerializesManagersAndHonorsCancellation()
+    {
+        var first = new RollbackJournalManager(_dir);
+        var second = new RollbackJournalManager(_dir);
+        using (await first.AcquireOperationAsync())
+        {
+            using var cancellation = new System.Threading.CancellationTokenSource();
+            var waiting = second.AcquireOperationAsync(cancellation.Token);
+            Assert.False(waiting.IsCompleted);
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+        }
+        using var acquiredAfterRelease = await second.AcquireOperationAsync();
+    }
+
+    [Fact]
+    public void CompleteById_PreservesChangesMadeByAnotherManager()
+    {
+        var first = new RollbackJournalManager(_dir);
+        var session = first.StartSession();
+        first.RecordActionWriteAhead(Record("test.shared"));
+        var second = new RollbackJournalManager(_dir);
+        second.MarkRecordsReverted(second.GetAllSessions().Single().Records);
+        first.CompleteSession(session.SessionId);
+        Assert.True(Assert.Single(second.GetAllSessions()).Records.Single().IsReverted);
+        Assert.Null(first.FindExistingBaselineRecord("TEST.SHARED", @"hkcu\software\winvelotest\test.shared|value0"));
+    }
+
+    [Fact]
+    public void BaselineLookup_UsesWindowsCaseInsensitiveTargets()
+    {
+        var journal = new RollbackJournalManager(_dir);
+        journal.StartSession();
+        journal.RecordActionWriteAhead(Record("test.case"));
+        Assert.NotNull(journal.FindExistingBaselineRecord("TEST.CASE", @"hkcu\software\winvelotest\test.case|value0"));
+    }
+
+    [Fact]
+    public void RevertMarkerWriteFailure_IsReportedAndKeepsPersistedRecordActive()
+    {
+        var journal = new RollbackJournalManager(_dir);
+        var session = journal.StartSession();
+        journal.RecordActionWriteAhead(Record("test.locked"));
+        var records = journal.GetAllSessions().Single().Records;
+        using (File.Open(Path.Combine(_dir, $"session-{session.SessionId}.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.ThrowsAny<IOException>(() => journal.MarkRecordsReverted(records));
+        Assert.False(journal.GetAllSessions().Single().Records.Single().IsReverted);
+    }
+
+    [Fact]
     public void Save_IsAtomic_AndKeepsThePreviousCopyAsBackup()
     {
         var journal = new RollbackJournalManager(_dir);
@@ -148,5 +198,44 @@ public sealed class JournalDurabilityTests : IDisposable
     {
         var journal = new RollbackJournalManager(_dir);
         Assert.Throws<ArgumentException>(() => journal.CompleteSession(@"..\..\evil"));
+    }
+
+    [Fact]
+    public void RevertingOneRecord_DoesNotRevertTheSameTargetInAnotherSession()
+    {
+        var journal = new RollbackJournalManager(_dir);
+        journal.StartSession();
+        var first = Record("same");
+        first.AppliedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        journal.RecordActionWriteAhead(first);
+        journal.CompleteSession();
+
+        journal.StartSession();
+        var second = Record("same");
+        second.AppliedAtUtc = first.AppliedAtUtc.AddMinutes(1);
+        journal.RecordActionWriteAhead(second);
+        journal.CompleteSession();
+
+        journal.MarkRecordsReverted(new[] { second });
+
+        var records = journal.GetAllSessions().SelectMany(s => s.Records).ToList();
+        Assert.False(records.Single(r => r.AppliedAtUtc == first.AppliedAtUtc).IsReverted);
+        Assert.True(records.Single(r => r.AppliedAtUtc == second.AppliedAtUtc).IsReverted);
+    }
+
+    [Fact]
+    public void RecordingAfterCompletedSession_StartsANewUnfinishedSession()
+    {
+        var journal = new RollbackJournalManager(_dir);
+        var original = journal.StartSession();
+        journal.RecordActionWriteAhead(Record("first"));
+        journal.CompleteSession();
+
+        journal.RecordActionWriteAhead(Record("next"));
+
+        var unfinished = Assert.Single(journal.GetUnfinishedSessions());
+        Assert.NotEqual(original.SessionId, unfinished.SessionId);
+        Assert.Equal("next", Assert.Single(unfinished.Records).TweakId);
+        Assert.Equal(2, journal.GetAllSessions().Count);
     }
 }

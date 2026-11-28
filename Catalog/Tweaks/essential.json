@@ -367,7 +367,7 @@
       {
         "type": "PowerShell",
         "operation": "Execute",
-        "script": "$db = \"$Env:LocalAppData\\Packages\\Microsoft.WindowsStore_8wekyb3d8bbwe\\LocalState\\store.db\"\nif (Test-Path $db) {\n    icacls $db /remove:d \"*S-1-1-0\" | Out-Null\n}",
+        "script": "$db = \"$Env:LocalAppData\\Packages\\Microsoft.WindowsStore_8wekyb3d8bbwe\\LocalState\\store.db\"\nif (Test-Path $db) {\n    icacls $db /remove:d \"*S-1-1-0\" | Out-Null\n    if ($LASTEXITCODE -ne 0) { throw \"icacls failed with exit code $LASTEXITCODE\" }\n}",
         "timeoutSeconds": 60
       },
       {
@@ -959,7 +959,9 @@
     "description": "Creates a System Restore point now (turning on System Restore for the system drive if needed) and removes the 24-hour limit between restore points.",
     "category": "system",
     "subcategory": "Essential Tweaks",
-    "risk": "Low",
+    "risk": "High",
+    "reversible": false,
+    "irreversibleReason": "WinVelo does not delete created restore points or disable the protection it enabled. Registry policy values can be restored separately.",
     "impacts": [
       "ui"
     ],

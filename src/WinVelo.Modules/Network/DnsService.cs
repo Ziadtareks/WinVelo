@@ -3,20 +3,29 @@ using System.Collections.Generic;
 using System.Net.NetworkInformation;
 using System.Threading;
 using System.Threading.Tasks;
-using WinVelo.Core.Utilities;
+using CommunityToolkit.Mvvm.ComponentModel;
 using WinVelo.Core.Interfaces;
+using WinVelo.Core.Safety;
+using WinVelo.Core.Utilities;
 
 namespace WinVelo.Modules.Network;
 
-public sealed class DnsProviderDefinition
+public sealed partial class DnsProviderDefinition : ObservableObject
 {
     public required string Id { get; init; }
     public required string Name { get; init; }
     public required string Description { get; init; }
     public required string PrimaryDns { get; init; }
     public string SecondaryDns { get; init; } = string.Empty;
-    public bool IsActive { get; set; }
-    public int PingMs { get; set; } = -1;
+
+    [ObservableProperty]
+    private bool _isActive;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPing))]
+    private int _pingMs = -1;
+
+    public bool HasPing => PingMs >= 0;
 }
 
 public interface IDnsService
@@ -45,8 +54,7 @@ public sealed class DnsService : IDnsService
                 Name = "Cloudflare DNS",
                 Description = "Fast, privacy-focused DNS resolver that never sells browsing data.",
                 PrimaryDns = "1.1.1.1",
-                SecondaryDns = "1.0.0.1",
-                IsActive = true
+                SecondaryDns = "1.0.0.1"
             },
             new()
             {
@@ -94,6 +102,19 @@ public sealed class DnsService : IDnsService
     public async Task<int> PingDnsAsync(string ip, CancellationToken cancellationToken = default)
     {
         if (ip.Equals("DHCP", StringComparison.OrdinalIgnoreCase)) return 0;
+
+        if (TestModeManager.IsTestMode)
+        {
+            return ip switch
+            {
+                "1.1.1.1" => 12,
+                "1.1.1.2" => 14,
+                "8.8.8.8" => 18,
+                "9.9.9.9" => 24,
+                "94.140.14.14" => 32,
+                _ => 20
+            };
+        }
 
         try
         {

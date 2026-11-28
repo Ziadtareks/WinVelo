@@ -28,6 +28,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <!-- Header -->
@@ -203,8 +204,61 @@
                         </ScrollViewer>
                     </Grid>
 
+                    <!-- Irreversible Action Warning & Explicit Acknowledgement -->
+                    <Border Grid.Row="3"
+                            Visibility="{Binding RequiresIrreversibleAcknowledgement, Converter={StaticResource BoolToVisConverter}}"
+                            Background="{DynamicResource RiskHighBgBrush}"
+                            BorderBrush="{DynamicResource RiskHighBorderBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,12,0,0"
+                            AutomationProperties.AutomationId="PreviewIrreversibleWarningPanel">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <ui:SymbolIcon Symbol="Warning24" Foreground="{DynamicResource RiskHighFgBrush}" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding IrreversibleWarningHeader}" FontSize="12" FontWeight="Bold"
+                                           Foreground="{DynamicResource RiskHighFgBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <TextBlock Text="{loc:Tr Preview_IrreversibleWarningSummary}"
+                                       FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="104" Margin="0,0,0,8">
+                                <ItemsControl ItemsSource="{Binding SelectedIrreversibleItems}"
+                                              AutomationProperties.AutomationId="PreviewIrreversibleItemsList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource BgCardBrush}"
+                                                    BorderBrush="{DynamicResource RiskHighBorderBrush}"
+                                                    BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,4">
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource RiskHighFgBrush}" Margin="0,0,8,0" />
+                                                        <TextBlock FlowDirection="LeftToRight" Text="{Binding Id}" FontSize="10"
+                                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                                   FontFamily="Consolas, Cascadia Code, Courier New" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Reason}" FontSize="11"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+
+                            <CheckBox IsChecked="{Binding IsIrreversibleAcknowledged, Mode=TwoWay}"
+                                      AutomationProperties.AutomationId="PreviewIrreversibleAcknowledgeCheckBox"
+                                      AutomationProperties.Name="{loc:Tr Preview_IrreversibleAcknowledgeCheckBox}"
+                                      VerticalAlignment="Center">
+                                <TextBlock Text="{loc:Tr Preview_IrreversibleAcknowledgeCheckBox}"
+                                           FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                            </CheckBox>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Pinned Actions Footer -->
-                    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                    <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
                         <ui:Button Content="{loc:Tr Config_Cancel}" Appearance="Secondary" Margin="0,0,10,0"
                                    AutomationProperties.AutomationId="PreviewCancelButton"
                                    AutomationProperties.Name="Cancel Preview"

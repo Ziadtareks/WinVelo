@@ -25,6 +25,10 @@ public sealed class JournalActionRecord
     [JsonPropertyName("previousData")]
     public string? PreviousData { get; set; }
 
+    [JsonPropertyName("undoActions")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<ActionItem>? UndoActions { get; set; }
+
     [JsonPropertyName("keyCreated")]
     public bool KeyCreated { get; set; }
 

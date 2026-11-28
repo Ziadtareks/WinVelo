@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using WinVelo.App.Services;
 using WinVelo.App.ViewModels;
 using WinVelo.Cli;
@@ -62,6 +63,8 @@ public sealed class IrreversibleTweaksTests : IDisposable
 
         string[] expectedIrreversible =
         {
+            "advanced.disablebitlocker",
+            "essential.restorepoint",
             "advanced.removeedge",
             "advanced.removeonedrive",
             "advanced.windowsai",
@@ -238,6 +241,318 @@ public sealed class IrreversibleTweaksTests : IDisposable
         Assert.False(vm.IsIrreversibleDialogOpen);
     }
 
+    [Fact]
+    public async Task UnifiedExecutionDialog_IrreversibleApply_ShowsReasonsAndBlocksCommandAndMethodUntilAcknowledged()
+    {
+        var reversible = new TweakDefinition
+        {
+            Id = "test.reversible",
+            Name = "Reversible Tweak",
+            Category = "UI",
+            Subcategory = "Taskbar",
+            Risk = "Safe",
+            Reversible = true
+        };
+        var irreversibleWithReason = new TweakDefinition
+        {
+            Id = "test.irreversible.reason",
+            Name = "Remove Component",
+            Category = "Advanced",
+            Subcategory = "Cleanup",
+            Risk = "High",
+            Reversible = false,
+            IrreversibleReason = "Permanently removes the inbox component."
+        };
+        var irreversibleDefaultReason = new TweakDefinition
+        {
+            Id = "test.irreversible.default",
+            Name = "Permanent Wipe",
+            Category = "Advanced",
+            Subcategory = "Cleanup",
+            Risk = "High",
+            Reversible = false,
+            IrreversibleReason = "   "
+        };
+
+        var fakeTweakService = new FakeIrreversibleTweakService(new List<TweakDefinition>
+        {
+            reversible,
+            irreversibleWithReason,
+            irreversibleDefaultReason
+        });
+        var dialog = new UnifiedExecutionDialogViewModel(fakeTweakService, new OperationRunner());
+
+        List<TweakDefinition>? confirmed = null;
+        int confirmCalls = 0;
+
+        await dialog.OpenPreviewAsync(
+            title: "Apply Tweaks",
+            description: "Review changes",
+            notice: "Preview notice",
+            confirmText: "Apply Selected",
+            tweaks: new[] { reversible, irreversibleWithReason, irreversibleDefaultReason },
+            isUndo: false,
+            onConfirmed: selected =>
+            {
+                confirmCalls++;
+                confirmed = selected;
+                return Task.CompletedTask;
+            });
+
+        Assert.True(dialog.IsPreviewOpen);
+        Assert.True(dialog.RequiresIrreversibleAcknowledgement);
+        Assert.False(dialog.IsIrreversibleAcknowledged);
+        Assert.False(dialog.CanConfirmPreview);
+        Assert.False(dialog.ConfirmPreviewCommand.CanExecute(null));
+
+        Assert.Equal(2, dialog.SelectedIrreversibleItems.Count);
+        Assert.Equal("test.irreversible.reason", dialog.SelectedIrreversibleItems[0].Id);
+        Assert.Equal("Remove Component", dialog.SelectedIrreversibleItems[0].Name);
+        Assert.Equal("Permanently removes the inbox component.", dialog.SelectedIrreversibleItems[0].Reason);
+        Assert.Equal("test.irreversible.default", dialog.SelectedIrreversibleItems[1].Id);
+        Assert.Equal("Permanent Wipe", dialog.SelectedIrreversibleItems[1].Name);
+        Assert.False(string.IsNullOrWhiteSpace(dialog.SelectedIrreversibleItems[1].Reason));
+
+        // Command path must not confirm while unacknowledged
+        dialog.ConfirmPreviewCommand.Execute(null);
+        Assert.True(dialog.IsPreviewOpen);
+        Assert.Equal(0, confirmCalls);
+
+        // Direct method call must also be guarded while unacknowledged
+        await dialog.ConfirmPreviewAsync();
+        Assert.True(dialog.IsPreviewOpen);
+        Assert.Equal(0, confirmCalls);
+
+        // Explicit acknowledgement unlocks both command and method
+        dialog.IsIrreversibleAcknowledged = true;
+        Assert.True(dialog.CanConfirmPreview);
+        Assert.True(dialog.ConfirmPreviewCommand.CanExecute(null));
+
+        await dialog.ConfirmPreviewCommand.ExecuteAsync(null);
+        Assert.False(dialog.IsPreviewOpen);
+        Assert.Equal(1, confirmCalls);
+        Assert.NotNull(confirmed);
+        Assert.Equal(3, confirmed!.Count);
+    }
+
+    [Fact]
+    public async Task UnifiedExecutionDialog_UndoPreview_UnaffectedByIrreversibleTweaks()
+    {
+        var irreversible = new TweakDefinition
+        {
+            Id = "test.irreversible.undo",
+            Name = "Irreversible Undo Target",
+            Category = "Advanced",
+            Risk = "High",
+            Reversible = false,
+            IrreversibleReason = "Permanent system change."
+        };
+
+        var fakeTweakService = new FakeIrreversibleTweakService(new List<TweakDefinition> { irreversible });
+        var dialog = new UnifiedExecutionDialogViewModel(fakeTweakService, new OperationRunner());
+
+        List<TweakDefinition>? confirmed = null;
+
+        await dialog.OpenPreviewAsync(
+            title: "Undo Tweaks",
+            description: "Review revert",
+            notice: "Undo notice",
+            confirmText: "Revert Selected",
+            tweaks: new[] { irreversible },
+            isUndo: true,
+            onConfirmed: selected =>
+            {
+                confirmed = selected;
+                return Task.CompletedTask;
+            });
+
+        Assert.True(dialog.IsPreviewOpen);
+        Assert.False(dialog.RequiresIrreversibleAcknowledgement);
+        Assert.Empty(dialog.SelectedIrreversibleItems);
+        Assert.False(dialog.IsIrreversibleAcknowledged);
+        Assert.True(dialog.CanConfirmPreview);
+        Assert.True(dialog.ConfirmPreviewCommand.CanExecute(null));
+
+        await dialog.ConfirmPreviewAsync();
+        Assert.False(dialog.IsPreviewOpen);
+        Assert.NotNull(confirmed);
+        Assert.Single(confirmed!);
+        Assert.Equal("test.irreversible.undo", confirmed![0].Id);
+    }
+
+    [Fact]
+    public async Task UnifiedExecutionDialog_SelectionChangesAndNewPreview_ResetIrreversibleAcknowledgement()
+    {
+        var reversible = new TweakDefinition
+        {
+            Id = "test.reversible.reset",
+            Name = "Safe Setting",
+            Category = "UI",
+            Subcategory = "Taskbar",
+            Risk = "Safe",
+            Reversible = true
+        };
+        var irreversible = new TweakDefinition
+        {
+            Id = "test.irreversible.reset",
+            Name = "Remove Edge",
+            Category = "Advanced",
+            Subcategory = "Cleanup",
+            Risk = "High",
+            Reversible = false,
+            IrreversibleReason = "Cannot be restored automatically."
+        };
+
+        var fakeTweakService = new FakeIrreversibleTweakService(new List<TweakDefinition> { reversible, irreversible });
+        var dialog = new UnifiedExecutionDialogViewModel(fakeTweakService, new OperationRunner());
+
+        int confirmCalls = 0;
+
+        await dialog.OpenPreviewAsync(
+            title: "Apply Tweaks",
+            description: "Review changes",
+            notice: "Preview notice",
+            confirmText: "Apply Selected",
+            tweaks: new[] { reversible, irreversible },
+            isUndo: false,
+            onConfirmed: _ =>
+            {
+                confirmCalls++;
+                return Task.CompletedTask;
+            });
+
+        var reversibleItem = dialog.PreviewItems.Single(i => i.Id == reversible.Id);
+        var irreversibleItem = dialog.PreviewItems.Single(i => i.Id == irreversible.Id);
+        var irreversibleGroup = dialog.ItemGroups.Single(g => g.Items.Contains(irreversibleItem));
+
+        // 1. Toggling another item resets acknowledgement while irreversible item remains selected
+        dialog.IsIrreversibleAcknowledged = true;
+        Assert.True(dialog.CanConfirmPreview);
+
+        reversibleItem.IsSelected = false;
+        Assert.False(dialog.IsIrreversibleAcknowledged);
+        Assert.True(dialog.RequiresIrreversibleAcknowledgement);
+        Assert.False(dialog.CanConfirmPreview);
+        Assert.False(dialog.ConfirmPreviewCommand.CanExecute(null));
+
+        await dialog.ConfirmPreviewAsync();
+        Assert.True(dialog.IsPreviewOpen);
+        Assert.Equal(0, confirmCalls);
+
+        // 2. Unselecting the irreversible tweak removes requirement; re-selecting restores it unchecked
+        dialog.IsIrreversibleAcknowledged = true;
+        irreversibleItem.IsSelected = false;
+        Assert.False(dialog.IsIrreversibleAcknowledged);
+        Assert.False(dialog.RequiresIrreversibleAcknowledgement);
+        Assert.Empty(dialog.SelectedIrreversibleItems);
+        Assert.True(dialog.CanConfirmPreview);
+        Assert.True(dialog.ConfirmPreviewCommand.CanExecute(null));
+
+        irreversibleItem.IsSelected = true;
+        Assert.True(dialog.RequiresIrreversibleAcknowledgement);
+        Assert.False(dialog.IsIrreversibleAcknowledged);
+        Assert.False(dialog.CanConfirmPreview);
+
+        // 3. Group SelectNone / SelectAll resets acknowledgement
+        dialog.IsIrreversibleAcknowledged = true;
+        irreversibleGroup.SelectNoneCommand.Execute(null);
+        Assert.False(dialog.IsIrreversibleAcknowledged);
+        Assert.False(dialog.RequiresIrreversibleAcknowledgement);
+
+        irreversibleGroup.SelectAllCommand.Execute(null);
+        Assert.True(dialog.RequiresIrreversibleAcknowledgement);
+        Assert.False(dialog.IsIrreversibleAcknowledged);
+        Assert.False(dialog.CanConfirmPreview);
+
+        // 4. Opening a new preview resets acknowledgement even for the same irreversible tweak
+        dialog.IsIrreversibleAcknowledged = true;
+        Assert.True(dialog.CanConfirmPreview);
+
+        await dialog.OpenPreviewAsync(
+            title: "Apply Again",
+            description: "Review new selection",
+            notice: "Preview notice",
+            confirmText: "Apply Selected",
+            tweaks: new[] { irreversible },
+            isUndo: false,
+            onConfirmed: _ =>
+            {
+                confirmCalls++;
+                return Task.CompletedTask;
+            });
+
+        Assert.True(dialog.IsPreviewOpen);
+        Assert.True(dialog.RequiresIrreversibleAcknowledgement);
+        Assert.False(dialog.IsIrreversibleAcknowledged);
+        Assert.False(dialog.CanConfirmPreview);
+        Assert.False(dialog.ConfirmPreviewCommand.CanExecute(null));
+        Assert.Equal(0, confirmCalls);
+    }
+
+    [Fact]
+    public async Task UnifiedExecutionDialog_DefaultExecutionPath_GuardedWhenUnacknowledged()
+    {
+        var irreversible = new TweakDefinition
+        {
+            Id = "test.irreversible.defaultpath",
+            Name = "Permanent Cleanup",
+            Category = "Essential",
+            Risk = "Medium",
+            Reversible = false,
+            IrreversibleReason = "Deletes temporary files permanently."
+        };
+
+        var fakeTweakService = new FakeIrreversibleTweakService(new List<TweakDefinition> { irreversible });
+        var dialog = new UnifiedExecutionDialogViewModel(fakeTweakService, new OperationRunner());
+
+        await dialog.OpenPreviewAsync(
+            title: "Apply Cleanup",
+            description: "Review cleanup",
+            notice: "Preview notice",
+            confirmText: "Confirm & Apply",
+            tweaks: new[] { irreversible },
+            isUndo: false);
+
+        await dialog.ConfirmPreviewAsync();
+        Assert.True(dialog.IsPreviewOpen);
+        Assert.False(dialog.IsResultOpen);
+        Assert.Equal(0, fakeTweakService.ApplyCallCount);
+
+        dialog.IsIrreversibleAcknowledged = true;
+        await dialog.ConfirmPreviewAsync();
+        Assert.False(dialog.IsPreviewOpen);
+        Assert.True(dialog.IsResultOpen);
+        Assert.Equal(1, fakeTweakService.ApplyCallCount);
+    }
+
+    [Fact]
+    public void UnifiedExecutionDialogView_BindsIrreversibleReasonsAndAcknowledgementCheckBox()
+    {
+        string? solutionRoot = FindSolutionRoot();
+        Assert.NotNull(solutionRoot);
+
+        string xamlPath = Path.Combine(solutionRoot, "src", "WinVelo.App", "Views", "UnifiedExecutionDialogView.xaml");
+        string xaml = File.ReadAllText(xamlPath);
+        var doc = XDocument.Parse(xaml);
+
+        Assert.Contains("RequiresIrreversibleAcknowledgement", xaml);
+        Assert.Contains("SelectedIrreversibleItems", xaml);
+        Assert.Contains("IsIrreversibleAcknowledged", xaml);
+        Assert.Contains("Preview_IrreversibleWarningSummary", xaml);
+        Assert.Contains("Preview_IrreversibleAcknowledgeCheckBox", xaml);
+
+        var itemsControl = doc.Descendants().Single(e =>
+            e.Name.LocalName == "ItemsControl" &&
+            e.Attribute("ItemsSource")?.Value == "{Binding SelectedIrreversibleItems}");
+        Assert.Contains(itemsControl.Descendants().Attributes(), a => a.Value == "{Binding Reason}");
+
+        var ackCheckBox = doc.Descendants().Single(e =>
+            e.Name.LocalName == "CheckBox" &&
+            e.Attribute("AutomationProperties.AutomationId")?.Value == "PreviewIrreversibleAcknowledgeCheckBox");
+        Assert.Contains(ackCheckBox.Attributes(), a => a.Name.LocalName == "IsChecked" && a.Value.Contains("IsIrreversibleAcknowledged", StringComparison.Ordinal));
+        Assert.False(string.IsNullOrWhiteSpace(ackCheckBox.Attribute("AutomationProperties.Name")?.Value));
+    }
+
     private static string? FindSolutionRoot()
     {
         string? current = AppContext.BaseDirectory;
@@ -256,6 +571,9 @@ public sealed class IrreversibleTweaksTests : IDisposable
     {
         private readonly List<TweakDefinition> _catalog;
 
+        public int ApplyCallCount { get; private set; }
+        public int UndoCallCount { get; private set; }
+
         public FakeIrreversibleTweakService(List<TweakDefinition> catalog)
         {
             _catalog = catalog;
@@ -271,6 +589,7 @@ public sealed class IrreversibleTweaksTests : IDisposable
 
         public Task<OperationExecutionReport> ApplyTweaksAsync(IReadOnlyList<TweakDefinition> tweaks, IOperationRunner runner, CancellationToken cancellationToken = default)
         {
+            ApplyCallCount++;
             return Task.FromResult(new OperationExecutionReport
             {
                 Title = "Apply",
@@ -287,6 +606,7 @@ public sealed class IrreversibleTweaksTests : IDisposable
 
         public Task<OperationExecutionReport> UndoTweaksAsync(IReadOnlyList<TweakDefinition> tweaks, IOperationRunner runner, CancellationToken cancellationToken = default)
         {
+            UndoCallCount++;
             return Task.FromResult(new OperationExecutionReport
             {
                 Title = "Undo",

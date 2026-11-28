@@ -3,243 +3,489 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:WinVelo.App.Localization"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:views="clr-namespace:WinVelo.App.Views"
              xmlns:vm="clr-namespace:WinVelo.App.ViewModels"
+             xmlns:controls="clr-namespace:WinVelo.App.Controls"
              AutomationProperties.AutomationId="ToolsTabView"
              AutomationProperties.Name="System Tools and Utilities">
 
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisConverter" />
+
+        <Style x:Key="ToolCardBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource BgCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource BgCardHoverBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SubtoolNavBtn" TargetType="Button" BasedOn="{StaticResource ModernGhostBtn}">
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Margin" Value="0,2,4,2" />
+        </Style>
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="24" MaxWidth="1180" HorizontalAlignment="Stretch">
-            <!-- OVERVIEW: Grid of Tool Tiles (Visible when no subtool is active) -->
+            <!-- OVERVIEW: Grouped Tool Tiles (Visible when no subtool is active) -->
             <Border Visibility="{Binding IsOverview, Converter={StaticResource BoolToVisConverter}}">
                 <StackPanel>
                     <TextBlock Text="{loc:Tr Tools_SystemToolsDiagnostics}"
-                               FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
+                               FontSize="{StaticResource FontSizeHeader}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
                     <TextBlock Text="{loc:Tr Tools_IntegratedWindowsMaintenanceServiceContr}"
-                               FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,20" />
+                               FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextWrapping="Wrap" Margin="0,0,0,20" />
 
-                    <!-- Grid of 8 Tool Tiles -->
-                    <UniformGrid Columns="3" Margin="0,0,0,24">
+                    <!-- Group 1: System & Boot -->
+                    <TextBlock Text="{loc:Tr Tools_GroupSystemBoot}"
+                               FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" />
+                    <controls:ResponsiveUniformGrid MinItemWidth="320" Margin="-6,0,-6,20">
                         <!-- 1. Startup Apps -->
-                        <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="8" Padding="16" Margin="6">
+                        <Border Style="{StaticResource ToolCardBorderStyle}" Padding="16" Margin="6">
                             <Grid>
                                 <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <Border Grid.Row="0" Width="38" Height="38" CornerRadius="8" Background="{DynamicResource AccentSubtleBrush}" HorizontalAlignment="Left" Margin="0,0,0,10">
-                                    <ui:SymbolIcon Symbol="Apps24" Foreground="{DynamicResource AccentBrush}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_StartupApps}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
-                                <TextBlock Grid.Row="2" Text="{loc:Tr Tools_InspectAppsThatLaunchAutomatically}"
-                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
-                                <Button Grid.Row="3" AutomationProperties.AutomationId="Tool_Startup" AutomationProperties.Name="Startup Applications"
+                                <Grid Grid.Row="0" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AccentSubtleBrush}" Margin="0,0,10,0">
+                                        <ui:SymbolIcon Symbol="Apps24" Foreground="{DynamicResource AccentBrush}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{loc:Tr Tools_StartupApps}" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_InspectAppsThatLaunchAutomatically}"
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" LineHeight="18" Margin="0,0,0,14" />
+                                <Button Grid.Row="2" AutomationProperties.AutomationId="Tool_Startup" AutomationProperties.Name="Startup Applications"
                                         Content="{loc:Tr Tools_OpenTool}" Style="{DynamicResource ModernSecondaryBtn}"
-                                        Command="{Binding SelectToolCommand}" CommandParameter="Startup" HorizontalAlignment="Left" Padding="12,5" />
+                                        Command="{Binding SelectToolCommand}" CommandParameter="Startup" HorizontalAlignment="Left" Padding="14,6" />
                             </Grid>
                         </Border>
 
                         <!-- 2. Windows Services -->
-                        <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="8" Padding="16" Margin="6">
+                        <Border Style="{StaticResource ToolCardBorderStyle}" Padding="16" Margin="6">
                             <Grid>
                                 <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <Border Grid.Row="0" Width="38" Height="38" CornerRadius="8" Background="{DynamicResource AccentSubtleBrush}" HorizontalAlignment="Left" Margin="0,0,0,10">
-                                    <ui:SymbolIcon Symbol="Server24" Foreground="{DynamicResource AccentBrush}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_WindowsServices}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
-                                <TextBlock Grid.Row="2" Text="{loc:Tr Tools_AuditSystemBackgroundServicesWith}"
-                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
-                                <Button Grid.Row="3" AutomationProperties.AutomationId="Tool_Services" AutomationProperties.Name="Windows Services"
+                                <Grid Grid.Row="0" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AccentSubtleBrush}" Margin="0,0,10,0">
+                                        <ui:SymbolIcon Symbol="Server24" Foreground="{DynamicResource AccentBrush}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{loc:Tr Tools_WindowsServices}" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_AuditSystemBackgroundServicesWith}"
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" LineHeight="18" Margin="0,0,0,14" />
+                                <Button Grid.Row="2" AutomationProperties.AutomationId="Tool_Services" AutomationProperties.Name="Windows Services"
                                         Content="{loc:Tr Tools_OpenTool}" Style="{DynamicResource ModernSecondaryBtn}"
-                                        Command="{Binding SelectToolCommand}" CommandParameter="Services" HorizontalAlignment="Left" Padding="12,5" />
+                                        Command="{Binding SelectToolCommand}" CommandParameter="Services" HorizontalAlignment="Left" Padding="14,6" />
                             </Grid>
                         </Border>
 
-                        <!-- 3. Safe Cache Cleaner -->
-                        <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="8" Padding="16" Margin="6">
+                        <!-- 3. Windows Updates -->
+                        <Border Style="{StaticResource ToolCardBorderStyle}" Padding="16" Margin="6">
                             <Grid>
                                 <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <Border Grid.Row="0" Width="38" Height="38" CornerRadius="8" Background="{DynamicResource AccentSubtleBrush}" HorizontalAlignment="Left" Margin="0,0,0,10">
-                                    <ui:SymbolIcon Symbol="Broom24" Foreground="{DynamicResource AccentBrush}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_Cleaner}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
-                                <TextBlock Grid.Row="2" Text="{loc:Tr Tools_SafelyRemoveTemporaryClutterWindows}"
-                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
-                                <Button Grid.Row="3" AutomationProperties.AutomationId="Tool_Cleaner" AutomationProperties.Name="Safe Cache Cleaner"
+                                <Grid Grid.Row="0" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AccentSubtleBrush}" Margin="0,0,10,0">
+                                        <ui:SymbolIcon Symbol="ArrowSync24" Foreground="{DynamicResource AccentBrush}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{loc:Tr Tools_WindowsUpdates}" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_ControlUpdatePoliciesDriverExclusions}"
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" LineHeight="18" Margin="0,0,0,14" />
+                                <Button Grid.Row="2" AutomationProperties.AutomationId="Tool_Updates" AutomationProperties.Name="Windows Updates Mode"
                                         Content="{loc:Tr Tools_OpenTool}" Style="{DynamicResource ModernSecondaryBtn}"
-                                        Command="{Binding SelectToolCommand}" CommandParameter="Cleaner" HorizontalAlignment="Left" Padding="12,5" />
+                                        Command="{Binding SelectToolCommand}" CommandParameter="Updates" HorizontalAlignment="Left" Padding="14,6" />
                             </Grid>
                         </Border>
 
-                        <!-- 4. DNS Switcher -->
-                        <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="8" Padding="16" Margin="6">
+                        <!-- 4. Optional Features -->
+                        <Border Style="{StaticResource ToolCardBorderStyle}" Padding="16" Margin="6">
                             <Grid>
                                 <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <Border Grid.Row="0" Width="38" Height="38" CornerRadius="8" Background="{DynamicResource AccentSubtleBrush}" HorizontalAlignment="Left" Margin="0,0,0,10">
-                                    <ui:SymbolIcon Symbol="Globe24" Foreground="{DynamicResource AccentBrush}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_DnsNetwork}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
-                                <TextBlock Grid.Row="2" Text="{loc:Tr Tools_BenchmarkResponseLatencyAcrossPrivacy}"
-                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
-                                <Button Grid.Row="3" AutomationProperties.AutomationId="Tool_DNS" AutomationProperties.Name="DNS Switcher"
+                                <Grid Grid.Row="0" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AccentSubtleBrush}" Margin="0,0,10,0">
+                                        <ui:SymbolIcon Symbol="CheckboxChecked24" Foreground="{DynamicResource AccentBrush}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{loc:Tr Tools_OptionalFeatures}" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_EnableOrRemoveWindowsOptional}"
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" LineHeight="18" Margin="0,0,0,14" />
+                                <Button Grid.Row="2" AutomationProperties.AutomationId="Tool_Features" AutomationProperties.Name="Optional Features"
                                         Content="{loc:Tr Tools_OpenTool}" Style="{DynamicResource ModernSecondaryBtn}"
-                                        Command="{Binding SelectToolCommand}" CommandParameter="DNS" HorizontalAlignment="Left" Padding="12,5" />
+                                        Command="{Binding SelectToolCommand}" CommandParameter="Features" HorizontalAlignment="Left" Padding="14,6" />
                             </Grid>
                         </Border>
 
-                        <!-- 5. Quick Fixes -->
-                        <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="8" Padding="16" Margin="6">
+                        <!-- 5. Restore Points -->
+                        <Border Style="{StaticResource ToolCardBorderStyle}" Padding="16" Margin="6">
                             <Grid>
                                 <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <Border Grid.Row="0" Width="38" Height="38" CornerRadius="8" Background="{DynamicResource AccentSubtleBrush}" HorizontalAlignment="Left" Margin="0,0,0,10">
-                                    <ui:SymbolIcon Symbol="Wrench24" Foreground="{DynamicResource AccentBrush}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_FixesRepairs}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
-                                <TextBlock Grid.Row="2" Text="{loc:Tr Tools_OneClickDiagnosisAndRepair}"
-                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
-                                <Button Grid.Row="3" AutomationProperties.AutomationId="Tool_Fixes" AutomationProperties.Name="Quick System Fixes"
+                                <Grid Grid.Row="0" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AccentSubtleBrush}" Margin="0,0,10,0">
+                                        <ui:SymbolIcon Symbol="History24" Foreground="{DynamicResource AccentBrush}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{loc:Tr Tools_RestorePoints}" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_CreateAndInspectWindowsSystem}"
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" LineHeight="18" Margin="0,0,0,14" />
+                                <Button Grid.Row="2" AutomationProperties.AutomationId="Tool_RestorePoints" AutomationProperties.Name="Restore Points"
                                         Content="{loc:Tr Tools_OpenTool}" Style="{DynamicResource ModernSecondaryBtn}"
-                                        Command="{Binding SelectToolCommand}" CommandParameter="Fixes" HorizontalAlignment="Left" Padding="12,5" />
+                                        Command="{Binding SelectToolCommand}" CommandParameter="RestorePoints" HorizontalAlignment="Left" Padding="14,6" />
                             </Grid>
                         </Border>
 
-                        <!-- 6. Windows Updates -->
-                        <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="8" Padding="16" Margin="6">
+                        <!-- 6. Power Plan -->
+                        <Border Style="{StaticResource ToolCardBorderStyle}" Padding="16" Margin="6">
                             <Grid>
                                 <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <Border Grid.Row="0" Width="38" Height="38" CornerRadius="8" Background="{DynamicResource AccentSubtleBrush}" HorizontalAlignment="Left" Margin="0,0,0,10">
-                                    <ui:SymbolIcon Symbol="ArrowSync24" Foreground="{DynamicResource AccentBrush}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_WindowsUpdates}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
-                                <TextBlock Grid.Row="2" Text="{loc:Tr Tools_ControlUpdatePoliciesDriverExclusions}"
-                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
-                                <Button Grid.Row="3" AutomationProperties.AutomationId="Tool_Updates" AutomationProperties.Name="Windows Updates Mode"
+                                <Grid Grid.Row="0" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AccentSubtleBrush}" Margin="0,0,10,0">
+                                        <ui:SymbolIcon Symbol="Flash24" Foreground="{DynamicResource AccentBrush}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{loc:Tr Tools_PowerPlan}" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_PowerPlanDesc}"
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" LineHeight="18" Margin="0,0,0,14" />
+                                <Button Grid.Row="2" AutomationProperties.AutomationId="Tool_PowerPlan" AutomationProperties.Name="Power Plan"
                                         Content="{loc:Tr Tools_OpenTool}" Style="{DynamicResource ModernSecondaryBtn}"
-                                        Command="{Binding SelectToolCommand}" CommandParameter="Updates" HorizontalAlignment="Left" Padding="12,5" />
+                                        Command="{Binding SelectToolCommand}" CommandParameter="PowerPlan" HorizontalAlignment="Left" Padding="14,6" />
+                            </Grid>
+                        </Border>
+                    </controls:ResponsiveUniformGrid>
+
+                    <!-- Group 2: Maintenance & Network -->
+                    <TextBlock Text="{loc:Tr Tools_GroupMaintenanceNetwork}"
+                               FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" />
+                    <controls:ResponsiveUniformGrid MinItemWidth="320" Margin="-6,0,-6,16">
+                        <!-- 7. Safe Cache Cleaner -->
+                        <Border Style="{StaticResource ToolCardBorderStyle}" Padding="16" Margin="6">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid Grid.Row="0" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AccentSubtleBrush}" Margin="0,0,10,0">
+                                        <ui:SymbolIcon Symbol="Broom24" Foreground="{DynamicResource AccentBrush}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{loc:Tr Tools_Cleaner}" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_SafelyRemoveTemporaryClutterWindows}"
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" LineHeight="18" Margin="0,0,0,14" />
+                                <Button Grid.Row="2" AutomationProperties.AutomationId="Tool_Cleaner" AutomationProperties.Name="Safe Cache Cleaner"
+                                        Content="{loc:Tr Tools_OpenTool}" Style="{DynamicResource ModernSecondaryBtn}"
+                                        Command="{Binding SelectToolCommand}" CommandParameter="Cleaner" HorizontalAlignment="Left" Padding="14,6" />
                             </Grid>
                         </Border>
 
-                        <!-- 7. Optional Features -->
-                        <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="8" Padding="16" Margin="6">
+                        <!-- 8. DNS Switcher -->
+                        <Border Style="{StaticResource ToolCardBorderStyle}" Padding="16" Margin="6">
                             <Grid>
                                 <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <Border Grid.Row="0" Width="38" Height="38" CornerRadius="8" Background="{DynamicResource AccentSubtleBrush}" HorizontalAlignment="Left" Margin="0,0,0,10">
-                                    <ui:SymbolIcon Symbol="CheckboxChecked24" Foreground="{DynamicResource AccentBrush}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_OptionalFeatures}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
-                                <TextBlock Grid.Row="2" Text="{loc:Tr Tools_EnableOrRemoveWindowsOptional}"
-                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
-                                <Button Grid.Row="3" AutomationProperties.AutomationId="Tool_Features" AutomationProperties.Name="Optional Features"
+                                <Grid Grid.Row="0" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AccentSubtleBrush}" Margin="0,0,10,0">
+                                        <ui:SymbolIcon Symbol="Globe24" Foreground="{DynamicResource AccentBrush}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{loc:Tr Tools_DnsNetwork}" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_BenchmarkResponseLatencyAcrossPrivacy}"
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" LineHeight="18" Margin="0,0,0,14" />
+                                <Button Grid.Row="2" AutomationProperties.AutomationId="Tool_DNS" AutomationProperties.Name="DNS Switcher"
                                         Content="{loc:Tr Tools_OpenTool}" Style="{DynamicResource ModernSecondaryBtn}"
-                                        Command="{Binding SelectToolCommand}" CommandParameter="Features" HorizontalAlignment="Left" Padding="12,5" />
+                                        Command="{Binding SelectToolCommand}" CommandParameter="DNS" HorizontalAlignment="Left" Padding="14,6" />
                             </Grid>
                         </Border>
 
-                        <!-- 8. Restore Points -->
-                        <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="8" Padding="16" Margin="6">
+                        <!-- 9. Quick Fixes -->
+                        <Border Style="{StaticResource ToolCardBorderStyle}" Padding="16" Margin="6">
                             <Grid>
                                 <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <Border Grid.Row="0" Width="38" Height="38" CornerRadius="8" Background="{DynamicResource AccentSubtleBrush}" HorizontalAlignment="Left" Margin="0,0,0,10">
-                                    <ui:SymbolIcon Symbol="History24" Foreground="{DynamicResource AccentBrush}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_RestorePoints}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
-                                <TextBlock Grid.Row="2" Text="{loc:Tr Tools_CreateAndInspectWindowsSystem}"
-                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
-                                <Button Grid.Row="3" AutomationProperties.AutomationId="Tool_RestorePoints" AutomationProperties.Name="Restore Points"
+                                <Grid Grid.Row="0" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AccentSubtleBrush}" Margin="0,0,10,0">
+                                        <ui:SymbolIcon Symbol="Wrench24" Foreground="{DynamicResource AccentBrush}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{loc:Tr Tools_FixesRepairs}" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_OneClickDiagnosisAndRepair}"
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" LineHeight="18" Margin="0,0,0,14" />
+                                <Button Grid.Row="2" AutomationProperties.AutomationId="Tool_Fixes" AutomationProperties.Name="Quick System Fixes"
                                         Content="{loc:Tr Tools_OpenTool}" Style="{DynamicResource ModernSecondaryBtn}"
-                                        Command="{Binding SelectToolCommand}" CommandParameter="RestorePoints" HorizontalAlignment="Left" Padding="12,5" />
+                                        Command="{Binding SelectToolCommand}" CommandParameter="Fixes" HorizontalAlignment="Left" Padding="14,6" />
                             </Grid>
                         </Border>
-                    </UniformGrid>
+                    </controls:ResponsiveUniformGrid>
+
+                    <!-- Third-party security tools -->
+                    <Border Style="{StaticResource ToolCardBorderStyle}" Padding="16" Margin="0,4,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AccentSubtleBrush}" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <ui:SymbolIcon Symbol="ShieldCheckmark24" Foreground="{DynamicResource AccentBrush}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{loc:Tr Tools_OosuShutUp10}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="{loc:Tr Tools_OosuShutUp10Desc}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="18" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <Button Grid.Column="2" AutomationProperties.AutomationId="Tool_OOSU" AutomationProperties.Name="Open O&amp;O ShutUp10++ official page"
+                                    Content="{loc:Tr Tools_OpenOfficialPage}" Style="{DynamicResource ModernSecondaryBtn}"
+                                    Command="{Binding OpenOosuCommand}" VerticalAlignment="Center" Padding="14,6" />
+                        </Grid>
+                    </Border>
                 </StackPanel>
             </Border>
 
             <!-- SUBTOOL VIEW: Header with Back button and Quick Switcher (Visible when inside a tool) -->
             <Border Visibility="{Binding IsSubtoolOpen, Converter={StaticResource BoolToVisConverter}}" Margin="0,0,0,16">
                 <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                        BorderThickness="1" CornerRadius="8" Padding="14,10">
-                    <DockPanel LastChildFill="False">
-                        <!-- Back Button -->
-                        <Button DockPanel.Dock="Left" AutomationProperties.Name="Back to Tools"
-                                Content="{loc:Tr Tools_BackToTools}" Style="{DynamicResource ModernSecondaryBtn}"
-                                Command="{Binding BackToOverviewCommand}" Margin="0,0,16,0" Padding="14,6" VerticalAlignment="Center" />
+                        BorderThickness="1" CornerRadius="8" Padding="12,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
 
-                        <!-- Compact Tool Switcher Bar -->
-                        <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                        <!-- Back Button -->
+                        <Button Grid.Column="0" AutomationProperties.Name="Back to Tools"
+                                Content="{loc:Tr Tools_BackToTools}" Style="{DynamicResource ModernSecondaryBtn}"
+                                Command="{Binding BackToOverviewCommand}" Margin="0,0,12,0" Padding="14,6" VerticalAlignment="Center" />
+
+                        <!-- Compact Tool Switcher Bar with Active Indicator -->
+                        <WrapPanel Grid.Column="1" VerticalAlignment="Center">
                             <Button AutomationProperties.Name="Startup Applications"
-                                    Content="{loc:Tr Tools_StartupApps}" Style="{DynamicResource ModernGhostBtn}" Margin="0,0,4,0"
-                                    Command="{Binding SelectToolCommand}" CommandParameter="Startup" />
+                                    Content="{loc:Tr Tools_StartupApps}"
+                                    Command="{Binding SelectToolCommand}" CommandParameter="Startup">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SubtoolNavBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTool}" Value="Startup">
+                                                <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                             <Button AutomationProperties.Name="Windows Services"
-                                    Content="{loc:Tr Tools_Services}" Style="{DynamicResource ModernGhostBtn}" Margin="0,0,4,0"
-                                    Command="{Binding SelectToolCommand}" CommandParameter="Services" />
+                                    Content="{loc:Tr Tools_Services}"
+                                    Command="{Binding SelectToolCommand}" CommandParameter="Services">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SubtoolNavBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTool}" Value="Services">
+                                                <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                             <Button AutomationProperties.Name="Safe Cache Cleaner"
-                                    Content="{loc:Tr Tools_Cleaner}" Style="{DynamicResource ModernGhostBtn}" Margin="0,0,4,0"
-                                    Command="{Binding SelectToolCommand}" CommandParameter="Cleaner" />
+                                    Content="{loc:Tr Tools_Cleaner}"
+                                    Command="{Binding SelectToolCommand}" CommandParameter="Cleaner">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SubtoolNavBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTool}" Value="Cleaner">
+                                                <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                             <Button AutomationProperties.Name="DNS Switcher"
-                                    Content="{loc:Tr Tools_DnsNetwork}" Style="{DynamicResource ModernGhostBtn}" Margin="0,0,4,0"
-                                    Command="{Binding SelectToolCommand}" CommandParameter="DNS" />
+                                    Content="{loc:Tr Tools_DnsNetwork}"
+                                    Command="{Binding SelectToolCommand}" CommandParameter="DNS">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SubtoolNavBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTool}" Value="DNS">
+                                                <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                             <Button AutomationProperties.Name="Quick System Fixes"
-                                    Content="{loc:Tr Tools_FixesRepairs}" Style="{DynamicResource ModernGhostBtn}" Margin="0,0,4,0"
-                                    Command="{Binding SelectToolCommand}" CommandParameter="Fixes" />
+                                    Content="{loc:Tr Tools_FixesRepairs}"
+                                    Command="{Binding SelectToolCommand}" CommandParameter="Fixes">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SubtoolNavBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTool}" Value="Fixes">
+                                                <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                             <Button AutomationProperties.Name="Windows Updates Mode"
-                                    Content="{loc:Tr Tools_Updates}" Style="{DynamicResource ModernGhostBtn}" Margin="0,0,4,0"
-                                    Command="{Binding SelectToolCommand}" CommandParameter="Updates" />
+                                    Content="{loc:Tr Tools_Updates}"
+                                    Command="{Binding SelectToolCommand}" CommandParameter="Updates">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SubtoolNavBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTool}" Value="Updates">
+                                                <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                             <Button AutomationProperties.Name="Optional Features"
-                                    Content="{loc:Tr Tools_Features}" Style="{DynamicResource ModernGhostBtn}" Margin="0,0,4,0"
-                                    Command="{Binding SelectToolCommand}" CommandParameter="Features" />
+                                    Content="{loc:Tr Tools_Features}"
+                                    Command="{Binding SelectToolCommand}" CommandParameter="Features">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SubtoolNavBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTool}" Value="Features">
+                                                <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                             <Button AutomationProperties.Name="Restore Points"
-                                    Content="{loc:Tr Tools_RestorePoints}" Style="{DynamicResource ModernGhostBtn}"
-                                    Command="{Binding SelectToolCommand}" CommandParameter="RestorePoints" />
+                                    Content="{loc:Tr Tools_RestorePoints}"
+                                    Command="{Binding SelectToolCommand}" CommandParameter="RestorePoints">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SubtoolNavBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTool}" Value="RestorePoints">
+                                                <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button AutomationProperties.Name="Power Plan"
+                                    Content="{loc:Tr Tools_PowerPlan}"
+                                    Command="{Binding SelectToolCommand}" CommandParameter="PowerPlan">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SubtoolNavBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTool}" Value="PowerPlan">
+                                                <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                         </WrapPanel>
-                    </DockPanel>
+                    </Grid>
                 </Border>
             </Border>
 
@@ -255,52 +501,7 @@
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
-                <StackPanel>
-                    <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
-                        <DockPanel LastChildFill="False">
-                            <StackPanel DockPanel.Dock="Left">
-                                <TextBlock Text="{loc:Tr Startup_StartupApplicationsManager}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock Text="{loc:Tr Tools_ReviewAppsThatLaunchAutomatically}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" />
-                            </StackPanel>
-                            <Button DockPanel.Dock="Right" Content="{loc:Tr Startup_OptimizeStartupApps}"
-                                    AutomationProperties.Name="Optimize Startup Apps"
-                                    Style="{DynamicResource ModernPrimaryBtn}"
-                                    Command="{Binding StartupVM.OptimizeStartupCommand}" VerticalAlignment="Center" />
-                        </DockPanel>
-                    </Border>
-
-                    <ItemsControl ItemsSource="{Binding StartupVM.FilteredItems}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                        BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,6">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="12" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <TextBlock Text="{Binding Command}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                        <Border Grid.Column="1" Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Impact, Converter={StaticResource Tr}, StringFormat={loc:Tr Tools_Impact0}}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                        </Border>
-                                        <CheckBox Grid.Column="3" IsChecked="{Binding IsEnabled, Mode=TwoWay}"
-                                                  AutomationProperties.Name="{Binding Name, StringFormat='Toggle startup for {0}'}"
-                                                  Style="{DynamicResource ModernCheckBox}"
-                                                  Command="{Binding DataContext.StartupVM.ToggleStartupItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                  CommandParameter="{Binding}" VerticalAlignment="Center" />
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+                <views:StartupTabView DataContext="{Binding StartupVM}" Margin="-24,-12,-24,-24" />
             </Border>
 
             <!-- ==================== 2. SERVICES ==================== -->
@@ -317,11 +518,11 @@
                 </Border.Style>
                 <StackPanel>
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+                            BorderThickness="1" CornerRadius="8" Padding="20,16" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock Text="{loc:Tr Tools_WindowsServicesInspector}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="{loc:Tr Tools_WindowsServicesInspector}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                             <TextBlock Text="{loc:Tr Tools_InspectSystemBackgroundServicesProtected}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" />
+                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
                         </StackPanel>
                     </Border>
 
@@ -329,22 +530,22 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                        BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,6">
+                                        BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,0,0,8">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="8" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding DisplayName}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <TextBlock Text="{Binding ServiceName, StringFormat={loc:Tr Home_Id0}}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" />
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <TextBlock Text="{Binding DisplayName}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding ServiceName, StringFormat={loc:Tr Home_Id0}}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0" />
                                         </StackPanel>
-                                        <Border Grid.Column="1" Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Status}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <Border Grid.Column="1" Background="{DynamicResource StatusDefaultBgBrush}" BorderBrush="{DynamicResource StatusDefaultBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,3" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Status}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
                                         </Border>
-                                        <Border Grid.Column="3" Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                                        <Border Grid.Column="3" Background="{DynamicResource StatusDefaultBgBrush}" BorderBrush="{DynamicResource StatusDefaultBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,3" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding StartupType, StringFormat={loc:Tr Tools_Startup0}}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                         </Border>
                                     </Grid>
@@ -369,15 +570,19 @@
                 </Border.Style>
                 <StackPanel>
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
-                        <DockPanel LastChildFill="False">
-                            <StackPanel DockPanel.Dock="Left">
-                                <TextBlock Text="{loc:Tr Tools_SafeCacheTemporaryFileCleaner}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            BorderThickness="1" CornerRadius="8" Padding="20,16" Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                <TextBlock Text="{loc:Tr Tools_SafeCacheTemporaryFileCleaner}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                 <TextBlock Text="{loc:Tr Tools_ScansOnlyWhitelistedLocationsTemp}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,4" />
-                                <TextBlock Text="{Binding ToolboxVM.CleanerStatusText}" FontSize="12" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,6" />
+                                <TextBlock Text="{Binding ToolboxVM.CleanerStatusText}" FontSize="12" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="{loc:Tr Tools_ScanNow}" AutomationProperties.Name="Scan Cache Now" Style="{DynamicResource ModernSecondaryBtn}"
                                         Command="{Binding ToolboxVM.ScanCleanerCommand}" Margin="0,0,8,0" />
                                 <Button Content="{loc:Tr Tools_CleanSelected}" AutomationProperties.Name="Clean Selected Items" Style="{DynamicResource ModernPrimaryBtn}"
@@ -385,15 +590,15 @@
                                 <Button Content="{loc:Tr Tools_StopCleanup}" AutomationProperties.Name="Stop Cleanup" Style="{DynamicResource ModernSecondaryBtn}"
                                         Command="{Binding ToolboxVM.CancelCleanCommand}" Margin="8,0,0,0"
                                         Visibility="{Binding ToolboxVM.IsCleaning, Converter={StaticResource BoolToVisConverter}}" />
-                            </StackPanel>
-                        </DockPanel>
+                            </WrapPanel>
+                        </Grid>
                     </Border>
 
                     <ItemsControl ItemsSource="{Binding ToolboxVM.CleanerCategories}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                        BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,6">
+                                        BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,0,0,8">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
@@ -401,12 +606,12 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <CheckBox Grid.Column="0" AutomationProperties.Name="{Binding Name, StringFormat='Select {0}'}" IsChecked="{Binding IsSelected}" Style="{DynamicResource ModernCheckBox}" Margin="0,0,12,0" VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
                                             <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <TextBlock Text="{Binding PathDescription}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" />
+                                            <TextBlock Text="{Binding PathDescription}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
-                                        <Border Grid.Column="2" Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="4" Padding="8,3" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding FormattedSize}" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <Border Grid.Column="2" Background="{DynamicResource StatusDefaultBgBrush}" BorderBrush="{DynamicResource StatusDefaultBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding FormattedSize}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
                                         </Border>
                                     </Grid>
                                 </Border>
@@ -430,44 +635,57 @@
                 </Border.Style>
                 <StackPanel>
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
-                        <DockPanel LastChildFill="False">
-                            <StackPanel DockPanel.Dock="Left">
-                                <TextBlock Text="{loc:Tr Tools_SecureDnsLatencyBenchmark}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            BorderThickness="1" CornerRadius="8" Padding="20,16" Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                <TextBlock Text="{loc:Tr Tools_SecureDnsLatencyBenchmark}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                 <TextBlock Text="{loc:Tr Tools_TestResponseTimesToMajor}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,4" />
-                                <TextBlock Text="{Binding ToolboxVM.DnsStatusText}" FontSize="12" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,6" />
+                                <TextBlock Text="{Binding ToolboxVM.DnsStatusText}" FontSize="12" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="{loc:Tr Tools_BenchmarkAll}" AutomationProperties.Name="Benchmark All DNS Providers" Style="{DynamicResource ModernSecondaryBtn}"
                                         Command="{Binding ToolboxVM.BenchmarkAllDnsCommand}" Margin="0,0,8,0" />
                                 <Button Content="{loc:Tr Tools_ApplyFastest}" AutomationProperties.Name="Apply Fastest DNS" Style="{DynamicResource ModernPrimaryBtn}"
                                         Command="{Binding ToolboxVM.ApplyFastestDnsCommand}" Margin="0,0,8,0" />
                                 <Button Content="{loc:Tr Tools_ResetToDhcp}" AutomationProperties.Name="Reset DNS to DHCP" Style="{DynamicResource ModernGhostBtn}"
-                                        Command="{Binding ToolboxVM.ResetDnsToDhcpCommand}" />
-                            </StackPanel>
-                        </DockPanel>
+                                        Command="{Binding ToolboxVM.ResetDnsToDhcpCommand}" MinHeight="36" Padding="12,6" />
+                            </WrapPanel>
+                        </Grid>
                     </Border>
 
                     <!-- Nagle's Algorithm Toggle -->
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,12">
-                        <DockPanel LastChildFill="False">
-                            <StackPanel DockPanel.Dock="Left">
-                                <TextBlock Text="{loc:Tr Tools_TcpLatencyNagleSAlgorithm}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                <TextBlock Text="{loc:Tr Tools_TcpLatencyNagleSAlgorithm}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
                                 <TextBlock Text="{loc:Tr Tools_SetsTcpackfrequency1AndTcpnodelay}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,2,0,0" />
+                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding ToolboxVM.NetworkStatusText}"
+                                           Foreground="{DynamicResource AccentBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
                             </StackPanel>
-                            <CheckBox DockPanel.Dock="Right" AutomationProperties.Name="Disable Nagle's Algorithm Toggle" IsChecked="{Binding ToolboxVM.IsNagleDisabled, Mode=TwoWay}"
+                            <CheckBox Grid.Column="1" AutomationProperties.Name="Disable Nagle's Algorithm Toggle"
+                                      IsChecked="{Binding ToolboxVM.IsNagleDisabled, Mode=OneWay}"
+                                      Command="{Binding ToolboxVM.ToggleNagleCommand}"
+                                      CommandParameter="{Binding IsChecked, RelativeSource={RelativeSource Self}}"
                                       Style="{DynamicResource ModernCheckBox}" VerticalAlignment="Center" />
-                        </DockPanel>
+                        </Grid>
                     </Border>
 
                     <ItemsControl ItemsSource="{Binding ToolboxVM.DnsProviders}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                        BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,6">
+                                        BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,0,0,8">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -475,22 +693,26 @@
                                             <ColumnDefinition Width="8" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0">
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,8,0" />
-                                                <Border Background="#107C41" CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
+                                        <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                                <Border Background="{DynamicResource StatusAppliedBgBrush}"
+                                                        BorderBrush="{DynamicResource StatusAppliedBorderBrush}"
+                                                        BorderThickness="1" CornerRadius="4" Padding="6,2" VerticalAlignment="Center"
                                                         Visibility="{Binding IsActive, Converter={StaticResource BoolToVisConverter}}">
-                                                    <TextBlock Text="{loc:Tr Tools_Active}" FontSize="10" Foreground="White" FontWeight="Bold" />
+                                                    <TextBlock Text="{loc:Tr Tools_Active}" FontSize="10" Foreground="{DynamicResource StatusAppliedFgBrush}" FontWeight="SemiBold" />
                                                 </Border>
                                             </StackPanel>
-                                            <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,4" />
-                                            <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                            <WrapPanel Orientation="Horizontal">
                                                 <TextBlock Text="{Binding PrimaryDns, StringFormat={loc:Tr Tools_Primary0}}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,14,0" />
                                                 <TextBlock Text="{Binding SecondaryDns, StringFormat={loc:Tr Tools_Secondary0}}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,14,0" />
-                                                <TextBlock Text="{Binding PingMs, StringFormat={loc:Tr Tools_Latency0Ms}}" FontSize="11" Foreground="{DynamicResource AccentPrimaryBrush}" FontWeight="SemiBold" />
-                                            </StackPanel>
+                                                <TextBlock Text="{Binding PingMs, StringFormat={loc:Tr Tools_Latency0Ms}}"
+                                                           Visibility="{Binding HasPing, Converter={StaticResource BoolToVisConverter}}"
+                                                           FontSize="11" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
+                                            </WrapPanel>
                                         </StackPanel>
-                                        <Button Grid.Column="1" Content="{loc:Tr Tools_Ping}" AutomationProperties.Name="{Binding Name, StringFormat='Ping {0}'}" Style="{DynamicResource ModernGhostBtn}" VerticalAlignment="Center"
+                                        <Button Grid.Column="1" Content="{loc:Tr Tools_Ping}" AutomationProperties.Name="{Binding Name, StringFormat='Ping {0}'}" Style="{DynamicResource ModernGhostBtn}" VerticalAlignment="Center" MinHeight="36" Padding="12,6"
                                                 Command="{Binding DataContext.ToolboxVM.TestDnsLatencyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}" />
                                         <Button Grid.Column="3" Content="{loc:Tr Tools_Apply}" AutomationProperties.Name="{Binding Name, StringFormat='Apply {0} DNS'}" Style="{DynamicResource ModernSecondaryBtn}" VerticalAlignment="Center"
@@ -518,11 +740,13 @@
                 </Border.Style>
                 <StackPanel>
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+                            BorderThickness="1" CornerRadius="8" Padding="20,16" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock Text="{loc:Tr Tools_WindowsRepairsDiagnosticFixes}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="{loc:Tr Tools_WindowsRepairsDiagnosticFixes}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                             <TextBlock Text="{loc:Tr Tools_OneClickRepairsForCommon}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" />
+                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,6" />
+                            <TextBlock Text="{Binding ToolboxVM.FixStatusText}"
+                                       Foreground="{DynamicResource AccentBrush}" FontSize="12" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
 
@@ -530,25 +754,25 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                        BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,8">
+                                        BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,0,0,8">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0">
+                                        <StackPanel Grid.Column="0" Margin="0,0,16,0">
                                             <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                                <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,8,0" />
-                                                <Border Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="4" Padding="6,1" VerticalAlignment="Center" Margin="0,0,6,0">
-                                                    <TextBlock Text="{Binding Category, Converter={StaticResource Tr}}" FontSize="10" Foreground="{DynamicResource AccentPrimaryBrush}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                                <Border Background="{DynamicResource StatusDefaultBgBrush}" BorderBrush="{DynamicResource StatusDefaultBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Category, Converter={StaticResource Tr}}" FontSize="10" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
                                                 </Border>
                                             </StackPanel>
-                                            <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,4" TextWrapping="Wrap" />
-                                            <Border Background="{DynamicResource BgDeepBrush}" CornerRadius="4" Padding="6,3" HorizontalAlignment="Left">
-                                                <TextBlock FlowDirection="LeftToRight" Text="{Binding Script, StringFormat={loc:Tr Tools_Command0}}" FontFamily="Consolas, Cascadia Code" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,6" TextWrapping="Wrap" />
+                                            <Border Background="{DynamicResource BgDeepBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" HorizontalAlignment="Left">
+                                                <TextBlock FlowDirection="LeftToRight" Text="{Binding Script, StringFormat={loc:Tr Tools_Command0}}" FontFamily="Consolas, Cascadia Code" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" />
                                             </Border>
                                         </StackPanel>
-                                        <Button Grid.Column="1" Content="{loc:Tr Tools_RunRepair}" AutomationProperties.Name="{Binding Title, StringFormat='Run Repair: {0}'}" Style="{DynamicResource ModernPrimaryBtn}" VerticalAlignment="Center" Margin="14,0,0,0"
+                                        <Button Grid.Column="1" Content="{loc:Tr Tools_RunRepair}" AutomationProperties.Name="{Binding Title, StringFormat='Run Repair: {0}'}" Style="{DynamicResource ModernPrimaryBtn}" VerticalAlignment="Center"
                                                 Command="{Binding DataContext.ToolboxVM.RunFixCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}" />
                                     </Grid>
@@ -571,63 +795,7 @@
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
-                <StackPanel>
-                    <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
-                        <DockPanel LastChildFill="False">
-                            <StackPanel DockPanel.Dock="Left">
-                                <TextBlock Text="{loc:Tr Tools_WindowsUpdateConfiguration}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock Text="{loc:Tr Tools_SelectAnHonestUpdatePolicy}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" />
-                            </StackPanel>
-                            <Border DockPanel.Dock="Right" Background="{DynamicResource AccentPrimaryBrush}" CornerRadius="6" Padding="10,4" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding UpdatesVM.ActiveModeTitle, StringFormat={loc:Tr Tools_Current0}}" Foreground="White" FontWeight="Bold" FontSize="12" />
-                            </Border>
-                        </DockPanel>
-                    </Border>
-
-                    <!-- Update Mode Cards (Default, Recommended, Suspended) -->
-                    <UniformGrid Columns="3" Margin="0,0,0,12">
-                        <!-- Mode 1: Default -->
-                        <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,6,0">
-                            <StackPanel>
-                                <TextBlock Text="{loc:Tr Tools_DefaultOutOfBox}" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock Text="{loc:Tr Tools_StandardMicrosoftAutomaticUpdates}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,2,0,10" />
-                                <TextBlock Text="{loc:Tr Tools_AutomaticallyChecksAndDownloadsAll}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
-                                <TextBlock Text="{loc:Tr Tools_DriverUpdatesIncludedViaWindows}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,14" />
-                                <Button Content="{loc:Tr Tools_ApplyDefaultMode}" AutomationProperties.Name="Apply Default Update Mode" Style="{DynamicResource ModernSecondaryBtn}"
-                                        Command="{Binding UpdatesVM.ApplyModeCommand}" CommandParameter="Default" HorizontalAlignment="Stretch" />
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Mode 2: Recommended -->
-                        <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource AccentPrimaryBrush}"
-                                BorderThickness="1" CornerRadius="8" Padding="14" Margin="3,0,3,0">
-                            <StackPanel>
-                                <TextBlock Text="{loc:Tr Tools_RecommendedSecurityFirst}" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource AccentPrimaryBrush}" />
-                                <TextBlock Text="{loc:Tr Tools_DelaysFeatureUpdatesBy2}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,2,0,10" />
-                                <TextBlock Text="{loc:Tr Tools_CriticalSecurityPatchesInstalled}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
-                                <TextBlock Text="{loc:Tr Tools_PreventsUnexpectedRebootInterruptions}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,14" />
-                                <Button Content="{loc:Tr Tools_ApplyRecommended}" AutomationProperties.Name="Apply Recommended Update Mode" Style="{DynamicResource ModernPrimaryBtn}"
-                                        Command="{Binding UpdatesVM.ApplyModeCommand}" CommandParameter="Recommended" HorizontalAlignment="Stretch" />
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Mode 3: Suspended -->
-                        <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                BorderThickness="1" CornerRadius="8" Padding="14" Margin="6,0,0,0">
-                            <StackPanel>
-                                <TextBlock Text="{loc:Tr Tools_SuspendedManualOnly}" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource CautionRedBrush}" />
-                                <TextBlock Text="{loc:Tr Tools_PausesAutomaticChecksUpdatesOnly}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,2,0,10" />
-                                <TextBlock Text="{loc:Tr Tools_NoBackgroundUpdateScansOr}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
-                                <TextBlock Text="{loc:Tr Tools_ServicingStackRemainsIntactAnd}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,14" />
-                                <Button Content="{loc:Tr Tools_ApplySuspended}" AutomationProperties.Name="Apply Suspended Update Mode" Style="{DynamicResource ModernSecondaryBtn}"
-                                        Command="{Binding UpdatesVM.ApplyModeCommand}" CommandParameter="Suspended" HorizontalAlignment="Stretch" />
-                            </StackPanel>
-                        </Border>
-                    </UniformGrid>
-                </StackPanel>
+                <views:UpdatesTabView DataContext="{Binding UpdatesVM}" Margin="-16,-12,-16,-12" />
             </Border>
 
             <!-- ==================== 7. OPTIONAL FEATURES ==================== -->
@@ -644,41 +812,47 @@
                 </Border.Style>
                 <StackPanel>
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
-                        <DockPanel LastChildFill="False">
-                            <StackPanel DockPanel.Dock="Left">
-                                <TextBlock Text="{loc:Tr Tools_WindowsOptionalFeatures}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            BorderThickness="1" CornerRadius="8" Padding="20,16" Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                <TextBlock Text="{loc:Tr Tools_WindowsOptionalFeatures}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                 <TextBlock Text="{loc:Tr Tools_EnableOrDisableOptionalSystem}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" />
+                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,6" />
+                                <TextBlock Text="{Binding ConfigVM.StatusMessage}"
+                                           Foreground="{DynamicResource AccentBrush}" FontSize="12" TextWrapping="Wrap" />
                             </StackPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="{loc:Tr Tools_EnableSelected}" AutomationProperties.Name="Enable Selected Features" Style="{DynamicResource ModernPrimaryBtn}"
                                         Command="{Binding ConfigVM.InstallSelectedFeaturesCommand}" Margin="0,0,8,0" />
                                 <Button Content="{loc:Tr Tools_DisableSelected}" AutomationProperties.Name="Disable Selected Features" Style="{DynamicResource ModernSecondaryBtn}"
                                         Command="{Binding ConfigVM.UninstallSelectedFeaturesCommand}" />
-                            </StackPanel>
-                        </DockPanel>
+                            </WrapPanel>
+                        </Grid>
                     </Border>
 
-                    <ItemsControl ItemsSource="{Binding ConfigVM.Features}">
+                    <ItemsControl ItemsSource="{Binding ConfigVM.FilteredFeatures}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                        BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,6">
+                                        BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,0,0,8">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <CheckBox Grid.Column="0" AutomationProperties.Name="{Binding Name, StringFormat='Select {0}'}" IsChecked="{Binding IsSelected}" Style="{DynamicResource ModernCheckBox}" Margin="0,0,12,0" VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <CheckBox Grid.Column="0" AutomationProperties.Name="{Binding Name, StringFormat='Select {0}'}" IsChecked="{Binding IsSelected, Mode=TwoWay}" Style="{DynamicResource ModernCheckBox}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
                                             <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
+                                            <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
-                                        <Border Grid.Column="2" CornerRadius="4" Padding="6,2" VerticalAlignment="Center"
-                                                Background="{DynamicResource StatusDefaultBgBrush}">
-                                            <TextBlock Text="{Binding Status}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <Border Grid.Column="2" CornerRadius="4" Padding="8,3" VerticalAlignment="Center"
+                                                Background="{DynamicResource StatusDefaultBgBrush}" BorderBrush="{DynamicResource StatusDefaultBorderBrush}" BorderThickness="1">
+                                            <TextBlock Text="{Binding Category, Converter={StaticResource Tr}}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                         </Border>
                                     </Grid>
                                 </Border>
@@ -702,36 +876,97 @@
                 </Border.Style>
                 <StackPanel>
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+                            BorderThickness="1" CornerRadius="8" Padding="20,16" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock Text="{loc:Tr Tools_WindowsSystemProtectionRestorePoints}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="{loc:Tr Tools_WindowsSystemProtectionRestorePoints}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                             <TextBlock Text="{loc:Tr Tools_CreateManualCheckpointsUsingWindows}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,10" />
+                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,12" />
 
-                            <DockPanel LastChildFill="False" Margin="0,0,0,12">
-                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                                    <Border Background="{DynamicResource StatusAppliedBgBrush}" CornerRadius="4" Padding="8,3" Margin="0,0,10,0">
-                                        <TextBlock Text="{Binding RestorePointCount, StringFormat={loc:Tr Tools_RestorePointsFound0}}"
-                                                   FontWeight="Bold" FontSize="12" Foreground="{DynamicResource StatusAppliedFgBrush}" />
-                                    </Border>
-                                    <TextBlock Text="{Binding RestoreStatusText}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </DockPanel>
+                            <WrapPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                <Border Background="{DynamicResource StatusAppliedBgBrush}" BorderBrush="{DynamicResource StatusAppliedBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,10,4">
+                                    <TextBlock Text="{Binding RestorePointCount, StringFormat={loc:Tr Tools_RestorePointsFound0}}"
+                                               FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource StatusAppliedFgBrush}" />
+                                </Border>
+                                <TextBlock Text="{Binding RestoreStatusText}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,4" />
+                            </WrapPanel>
 
-                            <DockPanel LastChildFill="False">
-                                <TextBox DockPanel.Dock="Left" Width="360"
+                            <WrapPanel Orientation="Horizontal">
+                                <TextBox MinWidth="240" Width="340" MinHeight="36"
                                          AutomationProperties.Name="Restore Point Description Input"
                                          Text="{Binding RestorePointDescription, UpdateSourceTrigger=PropertyChanged}"
-                                         Padding="10,6" Margin="0,0,10,0"
+                                         Padding="10,7" Margin="0,0,8,0"
+                                         VerticalContentAlignment="Center"
                                          Background="{DynamicResource BgDeepBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
                                          BorderBrush="{DynamicResource BorderSubtleBrush}" />
-                                <Button DockPanel.Dock="Left" Content="{loc:Tr Home_CreateRestorePoint}"
+                                <Button Content="{loc:Tr Home_CreateRestorePoint}"
                                         AutomationProperties.Name="Create Restore Point"
                                         Style="{DynamicResource ModernPrimaryBtn}"
                                         Command="{Binding CreateRestorePointCommand}" />
-                            </DockPanel>
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- ==================== 9. POWER PLAN ==================== -->
+            <Border>
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ActiveTool}" Value="PowerPlan">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel>
+                    <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="20,16" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Tr Tools_PowerPlan}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="{loc:Tr Tools_PowerPlanDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <controls:ResponsiveUniformGrid MinItemWidth="280" Margin="-6,0,-6,12">
+                        <Border Style="{StaticResource ToolCardBorderStyle}" Padding="16" Margin="6">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="{loc:Tr Tools_BalancedPowerPlan}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_BalancedPowerPlanDesc}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="18" Margin="0,6,0,16" />
+                                <Button Grid.Row="2" Content="{loc:Tr Tools_SwitchToBalanced}" AutomationProperties.Name="Switch to Balanced power plan"
+                                        Style="{DynamicResource ModernSecondaryBtn}" HorizontalAlignment="Left"
+                                        Command="{Binding ApplyPowerPlanCommand}" CommandParameter="Balanced" />
+                            </Grid>
+                        </Border>
+
+                        <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource AccentPrimaryBrush}"
+                                BorderThickness="1" CornerRadius="8" Padding="16" Margin="6">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="{loc:Tr Tools_UltimatePerformance}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Grid.Row="1" Text="{loc:Tr Tools_UltimatePerformanceDesc}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="18" Margin="0,6,0,16" />
+                                <Button Grid.Row="2" Content="{loc:Tr Tools_EnableUltimatePerformance}" AutomationProperties.Name="Enable Ultimate Performance power plan"
+                                        Style="{DynamicResource ModernPrimaryBtn}" HorizontalAlignment="Left"
+                                        Command="{Binding ApplyPowerPlanCommand}" CommandParameter="Ultimate Performance" />
+                            </Grid>
+                        </Border>
+                    </controls:ResponsiveUniformGrid>
+
+                    <Border Background="{DynamicResource BgDeepBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,8">
+                        <TextBlock Text="{Binding PowerPlanStatusText}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                    </Border>
+                    <TextBlock Text="{loc:Tr Tools_PowerPlanNote}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
         </StackPanel>

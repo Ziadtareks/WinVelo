@@ -24,16 +24,13 @@ public sealed class WindowsRestoreService : ISystemRestoreService
         EnsureNotTestMode();
         try
         {
-            using var process = Process.Start(new ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                Arguments = "-NoProfile -NonInteractive -Command \"(Get-ComputerRestorePoint).Count\"",
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true
-            });
-            process?.WaitForExit(5000);
-            return process?.ExitCode == 0;
+            // Existing restore points do not prove protection is enabled. The WMI configuration reports
+            // RPSessionInterval=0 when protection is disabled (Microsoft SystemRestoreConfig contract).
+            string output = RunPowerShell("$policy = Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\SystemRestore' -ErrorAction SilentlyContinue; " +
+                "if ($policy.DisableSR -eq 1) { 'False' } else { " +
+                "$config = Get-CimInstance -Namespace root/default -ClassName SystemRestoreConfig; " +
+                "[bool]($config -and $config.RPSessionInterval -gt 0) }", 10);
+            return bool.TryParse(output.Trim(), out bool enabled) && enabled;
         }
         catch
         {
@@ -44,17 +41,11 @@ public sealed class WindowsRestoreService : ISystemRestoreService
     public bool EnableSystemRestore(string drive = "C:\\")
     {
         EnsureNotTestMode();
+        if (string.IsNullOrWhiteSpace(drive) || drive.Length != 3 || !char.IsAsciiLetter(drive[0]) || drive[1] != ':' || drive[2] != '\\') return false;
         try
         {
-            using var process = Process.Start(new ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                Arguments = $"-NoProfile -NonInteractive -Command \"Enable-ComputerRestore -Drive '{drive}'\"",
-                CreateNoWindow = true,
-                UseShellExecute = false
-            });
-            process?.WaitForExit(15000);
-            return process?.ExitCode == 0;
+            RunPowerShell($"Enable-ComputerRestore -Drive '{drive}'", 30);
+            return IsSystemRestoreEnabled();
         }
         catch
         {
@@ -65,51 +56,13 @@ public sealed class WindowsRestoreService : ISystemRestoreService
     public int GetRestorePointCount()
     {
         EnsureNotTestMode();
-        try
-        {
-            using var process = Process.Start(new ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                Arguments = "-NoProfile -NonInteractive -Command \"@(Get-ComputerRestorePoint).Count\"",
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true
-            });
-            string output = process?.StandardOutput.ReadToEnd()?.Trim() ?? "0";
-            process?.WaitForExit(5000);
-            return int.TryParse(output, out int c) ? c : 0;
-        }
-        catch
-        {
-            return 0;
-        }
+        return GetRestorePoints().Count;
     }
 
     public DateTime? GetLatestRestorePointDate()
     {
         EnsureNotTestMode();
-        try
-        {
-            using var process = Process.Start(new ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                Arguments = "-NoProfile -NonInteractive -Command \"(Get-ComputerRestorePoint | Sort-Object CreationTime -Descending | Select-Object -First 1).CreationTime\"",
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true
-            });
-            string? output = process?.StandardOutput.ReadToEnd()?.Trim();
-            process?.WaitForExit(5000);
-            if (!string.IsNullOrEmpty(output) && DateTime.TryParse(output, out var dt))
-            {
-                return dt;
-            }
-            return null;
-        }
-        catch
-        {
-            return null;
-        }
+        return GetRestorePoints().FirstOrDefault()?.CreationTime;
     }
 
     public RestorePointResult CreateRestorePoint(string description)
@@ -117,7 +70,8 @@ public sealed class WindowsRestoreService : ISystemRestoreService
         EnsureNotTestMode();
         try
         {
-            int beforeCount = GetRestorePointCount();
+            var before = GetRestorePoints();
+            int beforeCount = before.Count;
 
             // The description is a PowerShell single-quoted literal: '' is the only escape it needs.
             string safeDescription = (description ?? "WinVelo").Replace("'", "''").Replace("\r", " ").Replace("\n", " ");
@@ -132,7 +86,7 @@ public sealed class WindowsRestoreService : ISystemRestoreService
             startInfo.ArgumentList.Add("-NoProfile");
             startInfo.ArgumentList.Add("-NonInteractive");
             startInfo.ArgumentList.Add("-Command");
-            startInfo.ArgumentList.Add($"Checkpoint-Computer -Description '{safeDescription}' -RestorePointType 'MODIFY_SETTINGS'");
+            startInfo.ArgumentList.Add($"$ErrorActionPreference = 'Stop'; Checkpoint-Computer -Description '{safeDescription}' -RestorePointType 'MODIFY_SETTINGS'");
 
             using var process = Process.Start(startInfo);
             if (process == null)
@@ -158,8 +112,9 @@ public sealed class WindowsRestoreService : ISystemRestoreService
 
             string error = stderr.GetAwaiter().GetResult().Trim();
             _ = stdout.GetAwaiter().GetResult();
-            int afterCount = GetRestorePointCount();
-            bool reallyCreated = afterCount > beforeCount;
+            var after = GetRestorePoints();
+            var created = after.FirstOrDefault(p => before.All(old => old.SequenceNumber != p.SequenceNumber));
+            bool reallyCreated = created != null;
 
             // Exit code 0 without a new point: Windows skipped it because one was created in the last 24 hours
             // (SystemRestorePointCreationFrequency). That is not an error; the newest point still protects the PC.
@@ -171,7 +126,7 @@ public sealed class WindowsRestoreService : ISystemRestoreService
                 ErrorMessage = reallyCreated ? null
                     : throttled ? "Windows creates at most one restore point every 24 hours; the most recent one is kept."
                     : (string.IsNullOrWhiteSpace(error) ? $"Restore point not created (exit code {process.ExitCode})." : error),
-                SequenceNumber = afterCount
+                SequenceNumber = created?.SequenceNumber ?? 0
             };
         }
         catch (Exception ex)
@@ -191,16 +146,8 @@ public sealed class WindowsRestoreService : ISystemRestoreService
         EnsureNotTestMode();
         try
         {
-            using var process = Process.Start(new ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                Arguments = "-NoProfile -NonInteractive -Command \"@(Get-ComputerRestorePoint | Select-Object SequenceNumber, Description, @{Name='CreationTimeString';Expression={$_.CreationTime.ToString('o')}}, RestorePointType) | ConvertTo-Json -Compress\"",
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true
-            });
-            string output = process?.StandardOutput.ReadToEnd()?.Trim() ?? string.Empty;
-            process?.WaitForExit(5000);
+            string output = RunPowerShell("@(Get-ComputerRestorePoint | Select-Object SequenceNumber, Description, " +
+                "@{Name='CreationTimeString';Expression={$_.ConvertToDateTime($_.CreationTime).ToString('o')}}, RestorePointType) | ConvertTo-Json -Compress", 10).Trim();
 
             if (string.IsNullOrWhiteSpace(output) || output == "null")
             {
@@ -230,7 +177,10 @@ public sealed class WindowsRestoreService : ISystemRestoreService
         }
     }
 
-    private static RestorePointItem ParseRestorePointElement(System.Text.Json.JsonElement el)
+    private static string RunPowerShell(string script, int timeoutSeconds) =>
+        WindowsShellService.RunChecked("powershell.exe", new[] { "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference = 'Stop'; " + script }, timeoutSeconds);
+
+    internal static RestorePointItem ParseRestorePointElement(System.Text.Json.JsonElement el)
     {
         long seq = 0;
         if (el.TryGetProperty("SequenceNumber", out var seqProp) && seqProp.TryGetInt64(out var s))
@@ -239,10 +189,11 @@ public sealed class WindowsRestoreService : ISystemRestoreService
         }
 
         string desc = el.TryGetProperty("Description", out var descProp) ? (descProp.GetString() ?? string.Empty) : string.Empty;
-        string type = el.TryGetProperty("RestorePointType", out var typeProp) ? (typeProp.GetString() ?? "MODIFY_SETTINGS") : "MODIFY_SETTINGS";
+        string type = el.TryGetProperty("RestorePointType", out var typeProp) ? typeProp.ToString() : "MODIFY_SETTINGS";
 
         DateTime? dt = null;
-        if (el.TryGetProperty("CreationTimeString", out var dtProp) && DateTime.TryParse(dtProp.GetString(), out var parsedDt))
+        if (el.TryGetProperty("CreationTimeString", out var dtProp) && DateTime.TryParse(dtProp.GetString(),
+            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var parsedDt))
         {
             dt = parsedDt;
         }

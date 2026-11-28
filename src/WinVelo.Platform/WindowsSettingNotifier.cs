@@ -36,6 +36,7 @@ public static class WindowsSettingNotifier
     /// </summary>
     public static Task NotifySettingsChangedAsync(string? registryKey = null)
     {
+        if (WinVelo.Core.Safety.TestModeManager.IsTestMode) return Task.CompletedTask;
         return Task.Run(() =>
         {
             try
@@ -101,6 +102,7 @@ public static class WindowsSettingNotifier
 
     private static Task BroadcastAreaAsync(string area)
     {
+        if (WinVelo.Core.Safety.TestModeManager.IsTestMode) return Task.CompletedTask;
         return Task.Run(() =>
         {
             try

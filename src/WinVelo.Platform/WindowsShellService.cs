@@ -111,7 +111,7 @@ public sealed class WindowsShellService : IShellService
         return RunCoreAsync(fileName, arguments, effectiveTimeout, cancellationToken, Encoding.UTF8);
     }
 
-    private static async Task<PowerShellResult> RunCoreAsync(
+    internal static async Task<PowerShellResult> RunCoreAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         int timeoutSeconds,
@@ -211,6 +211,18 @@ public sealed class WindowsShellService : IShellService
                 Duration = stopwatch.Elapsed
             };
         }
+    }
+
+    internal static string RunChecked(string fileName, IReadOnlyList<string> arguments, int timeoutSeconds)
+    {
+        var result = RunCoreAsync(fileName, arguments, timeoutSeconds, CancellationToken.None, null).GetAwaiter().GetResult();
+        if (result.TimedOut) throw new TimeoutException($"{fileName} did not finish within {timeoutSeconds} seconds.");
+        if (!result.Success)
+        {
+            string detail = string.IsNullOrWhiteSpace(result.StdErr) ? result.StdOut.Trim() : result.StdErr.Trim();
+            throw new InvalidOperationException($"{fileName} failed (exit code {result.ExitCode}): {detail}");
+        }
+        return result.StdOut;
     }
 
     public void OpenUrl(string url)

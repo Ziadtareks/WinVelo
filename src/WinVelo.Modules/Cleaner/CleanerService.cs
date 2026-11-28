@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WinVelo.Core.Interfaces;
+using WinVelo.Core.Safety;
 
 namespace WinVelo.Modules.Cleaner;
 
@@ -74,7 +75,7 @@ public sealed class CleanerService : ICleanerService
             int count = 0;
             long bytes = 0;
 
-            if (Directory.Exists(expanded))
+            if (!TestModeManager.IsTestMode && Directory.Exists(expanded))
             {
                 try
                 {
@@ -110,6 +111,8 @@ public sealed class CleanerService : ICleanerService
     public async Task<CleanerCleanResult> CleanCategoriesAsync(IEnumerable<string> categoryIds, CancellationToken cancellationToken = default)
     {
         var result = new CleanerCleanResult();
+        cancellationToken.ThrowIfCancellationRequested();
+        if (TestModeManager.IsTestMode) return result;
         HashSet<string> selected = new(categoryIds, StringComparer.OrdinalIgnoreCase);
 
         // Check if Windows Update cache is being cleaned - stop wuauserv and bits first

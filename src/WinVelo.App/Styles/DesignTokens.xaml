@@ -7,12 +7,12 @@
     <!-- ========================================================================= -->
 
     <!-- ==================== TYPE SCALE ==================== -->
-    <!-- Type scale: 12 / 14 / 16 / 20 / 28; body text at least 14 -->
+    <!-- Type scale: 12 / 14 / 16 / 20 / 24; body text at least 14 -->
     <sys:Double x:Key="FontSizeCaption">12</sys:Double>
     <sys:Double x:Key="FontSizeBody">14</sys:Double>
     <sys:Double x:Key="FontSizeSubtitle">16</sys:Double>
     <sys:Double x:Key="FontSizeTitle">20</sys:Double>
-    <sys:Double x:Key="FontSizeHeader">28</sys:Double>
+    <sys:Double x:Key="FontSizeHeader">24</sys:Double>
 
     <!-- ==================== SPACING SCALE ==================== -->
     <!-- Spacing scale: 4 / 8 / 12 / 16 / 24 / 32 -->
@@ -82,6 +82,10 @@
     <SolidColorBrush x:Key="AccentPressedBrush" Color="{StaticResource AccentPressedColor}" />
     <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentHoverColor}" />
     <SolidColorBrush x:Key="AccentSubtleBrush" Color="#263B82F6" />
+    <!-- White button labels remain legible in both themes; links use the separate accent ramp. -->
+    <SolidColorBrush x:Key="PrimaryButtonBrush" Color="#2563EB" />
+    <SolidColorBrush x:Key="PrimaryButtonHoverBrush" Color="#1D4ED8" />
+    <SolidColorBrush x:Key="PrimaryButtonPressedBrush" Color="#1E40AF" />
 
     <SolidColorBrush x:Key="SuccessGreenBrush" Color="{StaticResource SuccessGreenColor}" />
     <SolidColorBrush x:Key="WarningAmberBrush" Color="{StaticResource WarningAmberColor}" />

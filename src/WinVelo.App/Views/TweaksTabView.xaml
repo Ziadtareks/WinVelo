@@ -12,24 +12,35 @@
         <converters:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVis" />
     </UserControl.Resources>
 
-    <Grid Background="Transparent">
+    <Grid Background="Transparent" Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
         <!-- 2-column layout: Left = Categories, Right = Content & Sticky Selection Footer -->
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="200" />
+            <ColumnDefinition Width="176" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
+        <DockPanel Grid.Row="0" Grid.ColumnSpan="2" LastChildFill="True" Margin="0,0,0,24">
+            <TextBlock DockPanel.Dock="Right" Text="{Binding FilteredTweaks.Count, StringFormat={loc:Tr Tweaks_0Tweaks}}"
+                       FontSize="13" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="{loc:Tr Main_Tweaks}" FontSize="{StaticResource FontSizeHeader}"
+                       FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+        </DockPanel>
+
         <!-- LEFT COLUMN: Categories Sidebar -->
-        <Border Grid.Column="0" Background="{DynamicResource BgCardBrush}"
-                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0">
+        <Border Grid.Row="1" Grid.Column="0" Background="{DynamicResource BgSidebarBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <Border Grid.Row="0" Padding="16,14,16,10" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
-                    <TextBlock Text="{loc:Tr Tweaks_Categories}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" />
+                <Border Grid.Row="0" Padding="12" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+                    <TextBlock Text="{loc:Tr Tweaks_Categories}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
                 </Border>
 
                 <ListBox Grid.Row="1" ItemsSource="{Binding CategoryOptions}"
@@ -40,10 +51,11 @@
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
-                            <Setter Property="Padding" Value="12,10" />
+                            <Setter Property="Padding" Value="12,8" />
+                            <Setter Property="MinHeight" Value="36" />
                             <Setter Property="Margin" Value="0,2" />
                             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-                            <Setter Property="FontSize" Value="13" />
+                            <Setter Property="FontSize" Value="14" />
                             <Setter Property="Cursor" Value="Hand" />
                             <Setter Property="Template">
                                 <Setter.Value>
@@ -69,7 +81,7 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Converter={StaticResource Tr}}" />
+                            <TextBlock Text="{Binding Converter={StaticResource Tr}}" TextWrapping="Wrap" />
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
@@ -77,7 +89,7 @@
         </Border>
 
         <!-- RIGHT COLUMN: Filters Bar, Scanning Line, O&O ShutUp10++ List, Sticky Selection Footer -->
-        <Grid Grid.Column="1">
+        <Grid Grid.Row="1" Grid.Column="1" Margin="16,0,0,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" /> <!-- Top filter chips bar (Row 0) -->
                 <RowDefinition Height="Auto" /> <!-- Small scanning progress line under toolbar (Row 1) -->
@@ -87,32 +99,31 @@
 
             <!-- Top Filter Chips Bar -->
             <Border Grid.Row="0" Background="{DynamicResource BgCardBrush}"
-                    BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1"
-                    Padding="16,10">
-                <DockPanel LastChildFill="False">
+                    BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8"
+                    Padding="12,12,4,4">
                     <!-- Left: Search & Filter Controls -->
-                    <WrapPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <!-- Search Box -->
                         <ui:TextBox AutomationProperties.AutomationId="TweaksSearchBox"
                                     AutomationProperties.Name="Search tweaks"
                                     PlaceholderText="{loc:Tr Tweaks_SearchTweaks}"
                                     Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
-                                    Width="160" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                    Width="160" Margin="0,0,8,8" VerticalAlignment="Center" />
 
                         <!-- Multi-Select Mode Button -->
                         <ui:Button AutomationProperties.AutomationId="MultiSelectModeButton"
                                    AutomationProperties.Name="{Binding MultiSelectButtonText}"
                                    Content="{Binding MultiSelectButtonText}"
                                    Command="{Binding ToggleMultiSelectModeCommand}"
-                                   Margin="0,0,10,0" VerticalAlignment="Center" Padding="10,5" FontSize="12" />
+                                   Margin="0,0,8,8" VerticalAlignment="Center" Padding="10,5" FontSize="12" />
 
                         <!-- Recommended Only Toggle -->
                         <CheckBox AutomationProperties.AutomationId="RecommendedOnlyToggle"
                                   AutomationProperties.Name="Recommended only"
                                   Content="{loc:Tr Tweaks_RecommendedOnly}"
                                   IsChecked="{Binding IsRecommendedOnly, Mode=TwoWay}"
-                                  Margin="0,0,10,0" VerticalAlignment="Center"
-                                  FontSize="12" Foreground="{DynamicResource RiskSafeFgBrush}" FontWeight="SemiBold"
+                                  Margin="0,0,8,8" VerticalAlignment="Center"
+                                  FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="Normal"
                                   ToolTip="{loc:Tr Tweaks_ShowOnlySafeReversibleWell}" />
 
                         <!-- Risk Filter Dropdown: Labeled ("Risk: All") -->
@@ -121,7 +132,7 @@
                                   ItemsSource="{Binding RiskOptions}"
                                   SelectedItem="{Binding SelectedRisk, Mode=TwoWay}"
 
-                                  Width="140" Margin="0,0,10,0" VerticalAlignment="Center">
+                                  Width="140" Margin="0,0,8,8" VerticalAlignment="Center">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Converter={StaticResource Tr}, ConverterParameter='Risk: {0}'}" />
@@ -135,7 +146,7 @@
                                   ItemsSource="{Binding StateOptions}"
                                   SelectedItem="{Binding SelectedState, Mode=TwoWay}"
 
-                                  Width="170" Margin="0,0,10,0" VerticalAlignment="Center">
+                                  Width="170" Margin="0,0,8,8" VerticalAlignment="Center">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Converter={StaticResource Tr}, ConverterParameter='Status: {0}'}" />
@@ -148,17 +159,10 @@
                                   AutomationProperties.Name="Show experimental"
                                   Content="{loc:Tr Tweaks_ShowExperimental}"
                                   IsChecked="{Binding ShowExperimentalTweaks, Mode=TwoWay}"
-                                  Margin="0,0,8,0" VerticalAlignment="Center"
+                                  Margin="0,0,8,8" VerticalAlignment="Center"
                                   FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
                                   ToolTip="{loc:Tr Tweaks_DisplayUnprovenCommunityTweaks}" />
                     </WrapPanel>
-
-                    <!-- Right: Count -->
-                    <Border DockPanel.Dock="Right" Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="10" Padding="10,3" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding FilteredTweaks.Count, StringFormat={loc:Tr Tweaks_0Tweaks}}"
-                                   FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" />
-                    </Border>
-                </DockPanel>
             </Border>
 
             <!-- Scanning Progress Line under Toolbar (Never clipped) -->
@@ -167,14 +171,14 @@
                          Foreground="{DynamicResource AccentPrimaryBrush}" Background="Transparent" BorderThickness="0" />
 
             <!-- Center Compact List (O&O ShutUp10++ Style) -->
-            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="16,10">
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,12,0,0">
                 <ItemsControl ItemsSource="{Binding FilteredTweaks}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:TweakCardModel}">
                             <Border Background="{DynamicResource BgCardBrush}"
                                     BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                    BorderThickness="1" CornerRadius="6"
-                                    Margin="0,0,0,6" Padding="12,8">
+                                    BorderThickness="1" CornerRadius="8"
+                                    Margin="0,0,0,8" Padding="12">
                                 <Border.Style>
                                     <Style TargetType="Border">
                                         <Style.Triggers>
@@ -229,23 +233,31 @@
                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" VerticalContentAlignment="Center"
                                                 Padding="0" Margin="0,0,12,0" Background="Transparent" BorderThickness="0">
                                             <StackPanel VerticalAlignment="Center">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13"
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"
                                                                Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
 
                                                     <!-- Reboot badge icon if needed -->
-                                                    <Border Background="{DynamicResource RiskCautionBgBrush}" CornerRadius="3" Padding="4,1" Margin="0,0,6,0"
+                                                    <Border Grid.Column="1" Background="{DynamicResource RiskCautionBgBrush}" CornerRadius="3" Padding="4,1" Margin="0,0,6,0"
+                                                            ToolTip="{loc:Tr Tweaks_Reboot}"
                                                             Visibility="{Binding RequiresReboot, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center">
-                                                        <TextBlock Text="{loc:Tr Tweaks_Reboot}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource RiskCautionFgBrush}" />
+                                                        <ui:SymbolIcon Symbol="ArrowClockwise24" FontSize="14" Foreground="{DynamicResource RiskCautionFgBrush}"
+                                                                       AutomationProperties.Name="{loc:Tr Tweaks_Reboot}" />
                                                     </Border>
 
                                                     <!-- Explorer restart badge icon if needed -->
-                                                    <Border Background="{DynamicResource RiskLowBgBrush}" CornerRadius="3" Padding="4,1" Margin="0,0,6,0"
+                                                    <Border Grid.Column="2" Background="{DynamicResource RiskLowBgBrush}" CornerRadius="3" Padding="4,1" Margin="0,0,6,0"
                                                             ToolTip="{loc:Tr Home_WindowsExplorerWillBeRestarted}"
                                                             Visibility="{Binding RequiresExplorerRestart, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center">
-                                                        <TextBlock Text="{loc:Tr Home_RestartsExplorer}" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource RiskLowFgBrush}" />
+                                                        <ui:SymbolIcon Symbol="Desktop24" FontSize="14" Foreground="{DynamicResource RiskLowFgBrush}"
+                                                                       AutomationProperties.Name="{loc:Tr Home_RestartsExplorer}" />
                                                     </Border>
-                                                </StackPanel>
+                                                </Grid>
 
                                                 <!-- One-line summary (trimmed with ellipsis, clean text) -->
                                                 <TextBlock Text="{Binding Description}"
@@ -426,8 +438,8 @@
         </Grid>
 
         <!-- TOAST NOTIFICATION OVERLAY (Safe / Low instant apply + Undo) -->
-        <Border Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                Margin="0,0,32,24"
+        <Border Grid.RowSpan="2" Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                Margin="0,0,8,0"
                 Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
                 CornerRadius="8" Padding="16,12"
                 Panel.ZIndex="1500"
@@ -452,7 +464,7 @@
         </Border>
 
         <!-- EXECUTION DETAILS DIALOG OVERLAY -->
-        <Grid Grid.Column="0" Grid.ColumnSpan="2" Background="#99000000"
+        <Grid Grid.RowSpan="2" Grid.Column="0" Grid.ColumnSpan="2" Margin="-24" Background="#99000000"
               Visibility="{Binding IsDetailsDialogOpen, Converter={StaticResource BoolToVis}}"
               Panel.ZIndex="2000">
             <Border Background="{DynamicResource BgCardBrush}"
@@ -511,7 +523,7 @@
         </Grid>
 
         <!-- IRREVERSIBLE TWEAK WARNING MODAL -->
-        <Grid Grid.Column="0" Grid.ColumnSpan="2" Background="#99000000"
+        <Grid Grid.RowSpan="2" Grid.Column="0" Grid.ColumnSpan="2" Margin="-24" Background="#99000000"
               Visibility="{Binding IsIrreversibleDialogOpen, Converter={StaticResource BoolToVis}}"
               Panel.ZIndex="2100">
             <Border Background="{DynamicResource BgCardBrush}"

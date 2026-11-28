@@ -196,7 +196,7 @@ public sealed class StateDetector
 
         if (string.Equals(op, "CreateKey", StringComparison.OrdinalIgnoreCase))
         {
-            return !_registry.KeyExists(hive, key);
+            return _registry.KeyExists(hive, key);
         }
 
         // Default operation is "Set"
@@ -224,9 +224,10 @@ public sealed class StateDetector
         if (string.IsNullOrEmpty(action.ServiceName)) return false;
         if (!_services.ServiceExists(action.ServiceName))
         {
-            // A service that is not installed on this edition (e.g. CscService on Home) cannot run,
-            // so it never keeps the tweak from being reported as applied.
-            return true;
+            // Absence satisfies disabling a service, but cannot prove a request to enable it.
+            return string.Equals(action.StartupType, "Disabled", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(action.Operation, "Stop", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(action.Operation, "Disable", StringComparison.OrdinalIgnoreCase);
         }
 
         string targetStartup = action.StartupType ?? string.Empty;
@@ -257,7 +258,9 @@ public sealed class StateDetector
     {
         if (string.IsNullOrEmpty(action.TaskName)) return false;
         string path = action.TaskPath ?? "\\";
-        if (!_tasks.TaskExists(path, action.TaskName)) return true; // If task doesn't exist, it cannot run
+        if (!_tasks.TaskExists(path, action.TaskName))
+            return string.Equals(action.Operation, "Disable", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(action.Operation, "Delete", StringComparison.OrdinalIgnoreCase);
 
         bool isEnabled = _tasks.IsTaskEnabled(path, action.TaskName);
         string op = action.Operation ?? "Disable";

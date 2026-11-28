@@ -27,6 +27,8 @@ public sealed class BackupSnapshotMetadata
     public List<string> TweakIds { get; set; } = new();
     public List<BackupSnapshotItem> Items { get; set; } = new();
     public List<string> RegFiles { get; set; } = new();
+    public bool IsIncomplete { get; set; }
+    public List<string> Warnings { get; set; } = new();
 }
 
 public sealed class BackupSnapshotInfo
@@ -37,6 +39,8 @@ public sealed class BackupSnapshotInfo
     public required string Description { get; init; }
     public required int ItemCount { get; init; }
     public required int RegFileCount { get; init; }
+    public bool IsIncomplete { get; init; }
+    public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();
 }
 
 public sealed class BackupManager
@@ -55,17 +59,18 @@ public sealed class BackupManager
         _registry = registry;
         _services = services;
         _restoreService = restoreService;
-        _backupsRoot = customBackupsDir ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "WinVelo", "Backups");
+        _backupsRoot = customBackupsDir ?? WinVelo.Core.Safety.WinVeloStoragePaths.GetRegistryBackupDirectory(WinVelo.Core.Safety.TestModeManager.IsTestMode);
     }
 
     public string BackupsRootDirectory => _backupsRoot;
+    public BackupSnapshotInfo? LastSnapshotInfo { get; private set; }
+    public bool LastSnapshotIncomplete => LastSnapshotInfo?.IsIncomplete ?? false;
+    public IReadOnlyList<string> LastSnapshotWarnings => LastSnapshotInfo?.Warnings ?? Array.Empty<string>();
 
     public Task<string> CreateSnapshotAsync(IEnumerable<TweakDefinition> tweaks, string? description = null)
     {
         Directory.CreateDirectory(_backupsRoot);
-        string folderName = DateTime.Now.ToString("yyyy-MM-dd_HHmmss");
+        string folderName = DateTime.Now.ToString("yyyy-MM-dd_HHmmss_") + Guid.NewGuid().ToString("N")[..8];
         string backupDir = Path.Combine(_backupsRoot, folderName);
         Directory.CreateDirectory(backupDir);
 
@@ -92,41 +97,61 @@ public sealed class BackupManager
                 {
                     if (!string.IsNullOrEmpty(action.Hive) && !string.IsNullOrEmpty(action.Key))
                     {
-                        touchedKeys.Add((action.Hive, action.Key));
-
-                        bool keyExisted = _registry.KeyExists(action.Hive, action.Key);
-                        bool valExisted = !string.IsNullOrEmpty(action.ValueName) &&
-                                          _registry.ValueExists(action.Hive, action.Key, action.ValueName);
-                        object? curData = valExisted ? _registry.GetValue(action.Hive, action.Key, action.ValueName!) : null;
-                        string? curKind = valExisted ? _registry.GetValueKind(action.Hive, action.Key, action.ValueName!) : null;
-
-                        metadata.Items.Add(new BackupSnapshotItem
+                        string valueName = action.ValueName ?? string.Empty;
+                        string targetDisplay = $"{action.Hive}\\{action.Key}\\{(string.IsNullOrEmpty(valueName) ? "@" : valueName)}";
+                        try
                         {
-                            Type = "Registry",
-                            Target = $"{action.Hive}\\{action.Key}",
-                            ValueName = action.ValueName,
-                            ValueKind = curKind,
-                            Data = curData,
-                            Existed = valExisted
-                        });
+                            bool keyExisted = _registry.KeyExists(action.Hive, action.Key);
+                            if (keyExisted)
+                            {
+                                touchedKeys.Add((action.Hive, action.Key));
+                            }
+
+                            bool valExisted = _registry.ValueExists(action.Hive, action.Key, valueName);
+                            object? curData = valExisted ? _registry.GetValue(action.Hive, action.Key, valueName) : null;
+                            string? curKind = valExisted ? _registry.GetValueKind(action.Hive, action.Key, valueName) : null;
+
+                            metadata.Items.Add(new BackupSnapshotItem
+                            {
+                                Type = "Registry",
+                                Target = $"{action.Hive}\\{action.Key}",
+                                ValueName = valueName,
+                                ValueKind = curKind,
+                                Data = curData,
+                                Existed = valExisted
+                            });
+                        }
+                        catch (Exception ex)
+                        {
+                            metadata.IsIncomplete = true;
+                            metadata.Warnings.Add($"Registry backup failed for {targetDisplay} (tweak '{tweak.Id}'): {ex.Message}");
+                        }
                     }
                 }
                 else if (action.Type.Equals("Service", StringComparison.OrdinalIgnoreCase))
                 {
                     if (!string.IsNullOrEmpty(action.ServiceName))
                     {
-                        bool exists = _services.ServiceExists(action.ServiceName);
-                        string startup = exists ? _services.GetStartupType(action.ServiceName) : "NotFound";
-                        string state = exists ? _services.GetState(action.ServiceName) : "NotFound";
-
-                        metadata.Items.Add(new BackupSnapshotItem
+                        try
                         {
-                            Type = "Service",
-                            Target = action.ServiceName,
-                            ValueKind = startup,
-                            Data = state,
-                            Existed = exists
-                        });
+                            bool exists = _services.ServiceExists(action.ServiceName);
+                            string startup = exists ? _services.GetStartupType(action.ServiceName) : "NotFound";
+                            string state = exists ? _services.GetState(action.ServiceName) : "NotFound";
+
+                            metadata.Items.Add(new BackupSnapshotItem
+                            {
+                                Type = "Service",
+                                Target = action.ServiceName,
+                                ValueKind = startup,
+                                Data = state,
+                                Existed = exists
+                            });
+                        }
+                        catch (Exception ex)
+                        {
+                            metadata.IsIncomplete = true;
+                            metadata.Warnings.Add($"Service backup failed for '{action.ServiceName}' (tweak '{tweak.Id}'): {ex.Message}");
+                        }
                     }
                 }
             }
@@ -135,9 +160,9 @@ public sealed class BackupManager
         // Export real .reg files for existing registry keys
         foreach (var (hive, key) in touchedKeys)
         {
-            if (_registry.KeyExists(hive, key))
+            try
             {
-                try
+                if (_registry.KeyExists(hive, key))
                 {
                     string exported = _registry.ExportRegBackup(hive, key, regDir);
                     if (File.Exists(exported))
@@ -145,12 +170,30 @@ public sealed class BackupManager
                         metadata.RegFiles.Add(Path.GetFileName(exported));
                     }
                 }
-                catch { }
+            }
+            catch (Exception ex)
+            {
+                metadata.IsIncomplete = true;
+                metadata.Warnings.Add($"Registry .reg export failed for {hive}\\{key}: {ex.Message}");
             }
         }
 
+        metadata.IsIncomplete = metadata.IsIncomplete || metadata.Warnings.Count > 0;
+
         string jsonPath = Path.Combine(backupDir, "snapshot.json");
         File.WriteAllText(jsonPath, JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true }));
+
+        LastSnapshotInfo = new BackupSnapshotInfo
+        {
+            Id = metadata.Id,
+            CreatedAt = metadata.CreatedAtUtc.ToLocalTime(),
+            DirectoryPath = backupDir,
+            Description = FormatInfoDescription(metadata.Description, metadata.IsIncomplete, metadata.Warnings.Count),
+            ItemCount = metadata.Items.Count,
+            RegFileCount = metadata.RegFiles.Count,
+            IsIncomplete = metadata.IsIncomplete,
+            Warnings = metadata.Warnings.ToList()
+        };
 
         return Task.FromResult(backupDir);
     }
@@ -175,14 +218,17 @@ public sealed class BackupManager
                     var meta = JsonSerializer.Deserialize<BackupSnapshotMetadata>(File.ReadAllText(jsonPath));
                     if (meta != null)
                     {
+                        bool isIncomplete = meta.IsIncomplete || meta.Warnings.Count > 0;
                         list.Add(new BackupSnapshotInfo
                         {
                             Id = meta.Id,
                             CreatedAt = meta.CreatedAtUtc.ToLocalTime(),
                             DirectoryPath = dir,
-                            Description = meta.Description,
+                            Description = FormatInfoDescription(meta.Description, isIncomplete, meta.Warnings.Count),
                             ItemCount = meta.Items.Count,
-                            RegFileCount = meta.RegFiles.Count
+                            RegFileCount = meta.RegFiles.Count,
+                            IsIncomplete = isIncomplete,
+                            Warnings = meta.Warnings.ToList()
                         });
                     }
                 }
@@ -191,6 +237,16 @@ public sealed class BackupManager
         }
 
         return list.OrderByDescending(b => b.CreatedAt).ToList();
+    }
+
+    private static string FormatInfoDescription(string description, bool isIncomplete, int warningCount)
+    {
+        if (!isIncomplete) return description;
+        if (description.Contains("(Incomplete", StringComparison.OrdinalIgnoreCase)) return description;
+        string suffix = warningCount > 0
+            ? $" (Incomplete: {warningCount} warning{(warningCount == 1 ? string.Empty : "s")})"
+            : " (Incomplete)";
+        return string.IsNullOrWhiteSpace(description) ? suffix.TrimStart() : description + suffix;
     }
 
     public Task<bool> RestoreBackupAsync(string backupId, Action<string>? onProgress = null)
@@ -211,34 +267,41 @@ public sealed class BackupManager
             if (meta == null) return false;
 
             onProgress?.Invoke($"Restoring backup snapshot {meta.Id} ({meta.Items.Count} items)...");
+            if (meta.IsIncomplete || meta.Warnings.Count > 0)
+            {
+                onProgress?.Invoke($"[WARN] Snapshot {meta.Id} is incomplete ({meta.Warnings.Count} warning(s) recorded during backup).");
+            }
+            bool success = true;
 
             // 1. Restore registry items
             foreach (var item in meta.Items.Where(i => i.Type == "Registry"))
             {
                 string[] parts = item.Target.Split('\\', 2);
-                if (parts.Length < 2) continue;
+                if (parts.Length < 2) { success = false; continue; }
                 string hive = parts[0];
                 string key = parts[1];
+                string valueName = item.ValueName ?? string.Empty;
 
                 try
                 {
                     if (!item.Existed)
                     {
-                        if (!string.IsNullOrEmpty(item.ValueName) && _registry.ValueExists(hive, key, item.ValueName))
+                        if (_registry.ValueExists(hive, key, valueName))
                         {
-                            _registry.DeleteValue(hive, key, item.ValueName);
+                            _registry.DeleteValue(hive, key, valueName);
                             onProgress?.Invoke($"[OK] Removed created value {hive}\\{key}\\{item.ValueName}");
                         }
                     }
-                    else if (item.Data != null && !string.IsNullOrEmpty(item.ValueName))
+                    else if (item.Data != null)
                     {
                         if (!_registry.KeyExists(hive, key)) _registry.CreateKey(hive, key);
-                        _registry.SetValue(hive, key, item.ValueName, item.Data, item.ValueKind ?? "DWord");
+                        _registry.SetValue(hive, key, valueName, RestoreData(item.Data, item.ValueKind ?? "DWord"), item.ValueKind ?? "DWord");
                         onProgress?.Invoke($"[OK] Restored {hive}\\{key}\\{item.ValueName} = {item.Data}");
                     }
                 }
                 catch (Exception ex)
                 {
+                    success = false;
                     onProgress?.Invoke($"[WARN] Could not restore {item.Target}: {ex.Message}");
                 }
             }
@@ -255,13 +318,27 @@ public sealed class BackupManager
                     }
                     catch (Exception ex)
                     {
+                        success = false;
                         onProgress?.Invoke($"[WARN] Could not restore service {item.Target}: {ex.Message}");
                     }
                 }
             }
 
-            onProgress?.Invoke($"[OK] Snapshot {meta.Id} restored successfully.");
-            return true;
+            onProgress?.Invoke(success ? $"[OK] Snapshot {meta.Id} restored successfully." : $"[FAIL] Snapshot {meta.Id} was not completely restored.");
+            return success;
         });
+    }
+
+    private static object RestoreData(object data, string kind)
+    {
+        if (data is not JsonElement element) return data;
+        return kind switch
+        {
+            "Binary" or "None" => Convert.FromBase64String(element.GetString() ?? string.Empty),
+            "MultiString" => element.EnumerateArray().Select(e => e.GetString() ?? string.Empty).ToArray(),
+            "DWord" => WinVelo.Core.Utilities.RegistryPathHelper.ParseDWord(element),
+            "QWord" => WinVelo.Core.Utilities.RegistryPathHelper.ParseQWord(element),
+            _ => element.GetString() ?? string.Empty
+        };
     }
 }

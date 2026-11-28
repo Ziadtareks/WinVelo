@@ -33,11 +33,11 @@ public sealed class ServiceFailureReportingTests : IDisposable
     }
 
     /// <summary>Services that refuse every change, like a service protected by Tamper Protection.</summary>
-    private sealed class RefusingServices : ISystemServicesService
+    private sealed class RefusingServices(bool unreadable = false) : ISystemServicesService
     {
         private readonly FakeServicesService _inner = new();
         public bool ServiceExists(string serviceName) => _inner.ServiceExists(serviceName);
-        public string GetStartupType(string serviceName) => _inner.GetStartupType(serviceName);
+        public string GetStartupType(string serviceName) => unreadable ? throw new UnauthorizedAccessException("Cannot read service configuration.") : _inner.GetStartupType(serviceName);
         public string GetState(string serviceName) => _inner.GetState(serviceName);
         public void SetStartupType(string serviceName, string startupType) => throw new UnauthorizedAccessException("Access is denied.");
         public void StartService(string serviceName) => throw new InvalidOperationException("Cannot start service.");
@@ -70,6 +70,36 @@ public sealed class ServiceFailureReportingTests : IDisposable
         Journal = new RollbackJournalManager(_dir),
         IsDryRun = false
     };
+
+    [Theory]
+    [InlineData("Boot", 0)]
+    [InlineData("System", 1)]
+    public async Task UndoProtectedDriver_RestoresExactRegistryStartupType(string startup, int expected)
+    {
+        var registry = new FakeRegistryService();
+        var context = Context(new RefusingServices(), registry);
+        var result = await new ServiceActionHandler().UndoAsync(new JournalActionRecord
+        {
+            ActionType = "Service", TargetIdentifier = "Spooler", PreviousData = startup + "|Unknown"
+        }, context);
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(expected, registry.GetValue("HKLM", @"SYSTEM\CurrentControlSet\Services\Spooler", "Start"));
+    }
+
+    [Fact]
+    public async Task UnreadableServiceBaseline_FailsBeforeWritingJournalOrSystem()
+    {
+        var registry = new FakeRegistryService();
+        var context = Context(new RefusingServices(unreadable: true), registry);
+        var result = await new ServiceActionHandler().ExecuteAsync(new ActionItem
+        {
+            Type = "Service", ServiceName = "Spooler", Operation = "SetStartup", StartupType = "Disabled"
+        }, "test.unreadable", 0, context);
+        Assert.False(result.Success);
+        Assert.Contains("baseline", result.Message);
+        Assert.Empty(context.Journal.GetAllSessions());
+        Assert.False(registry.ValueExists("HKLM", @"SYSTEM\CurrentControlSet\Services\Spooler", "Start"));
+    }
 
     [Theory]
     [InlineData("SetStartup", "Disabled", "Could not change service")]

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using WinVelo.Core.Interfaces;
 using WinVelo.Core.Models;
 
@@ -55,6 +56,7 @@ public sealed class TweakRunner
     private readonly ExecutionContext _context;
     private readonly ISystemRestoreService _restoreService;
     private readonly StateDetector _detector;
+    private readonly SemaphoreSlim _operationGate = new(1, 1);
 
     public TweakRunner(
         IEnumerable<IActionHandler> handlers,
@@ -73,6 +75,21 @@ public sealed class TweakRunner
         Func<string, Task<bool>>? onRestorePointPromptAsync = null,
         IProgress<string>? progress = null,
         CancellationToken cancellationToken = default)
+    {
+        await _operationGate.WaitAsync(cancellationToken);
+        try
+        {
+            using var operation = _context.IsDryRun ? null : await _context.Journal.AcquireOperationAsync(cancellationToken);
+            return await ApplyBatchCoreAsync(tweaks, onRestorePointPromptAsync, progress, cancellationToken);
+        }
+        finally { _operationGate.Release(); }
+    }
+
+    private async Task<BatchExecutionReport> ApplyBatchCoreAsync(
+        IEnumerable<TweakDefinition> tweaks,
+        Func<string, Task<bool>>? onRestorePointPromptAsync,
+        IProgress<string>? progress,
+        CancellationToken cancellationToken)
     {
         BatchExecutionReport report = new();
         List<TweakDefinition> tweakList = tweaks.ToList();
@@ -175,7 +192,13 @@ public sealed class TweakRunner
 
                 try
                 {
-                    ActionResult result = await handler.ExecuteAsync(action, tweak.Id, i, _context);
+                    ActionResult result = handler is IUndoAwareActionHandler undoAware
+                        ? await undoAware.ExecuteWithUndoAsync(action, tweak.Id, i, _context, tweak.Undo)
+                        : await handler.ExecuteAsync(action, tweak.Id, i, _context);
+                    if (result.JournalRecord != null)
+                    {
+                        appliedActionsInThisTweak.Add(result.JournalRecord);
+                    }
                     if (!result.Success)
                     {
                         tweakSuccess = false;
@@ -183,10 +206,6 @@ public sealed class TweakRunner
                         break;
                     }
 
-                    if (result.JournalRecord != null)
-                    {
-                        appliedActionsInThisTweak.Add(result.JournalRecord);
-                    }
                 }
                 catch (Exception ex)
                 {
@@ -203,8 +222,9 @@ public sealed class TweakRunner
                 bool rollbackSucceeded = true;
                 var rollbackFailedSteps = new List<string>();
 
-                foreach (JournalActionRecord record in appliedActionsInThisTweak.AsEnumerable().Reverse())
+                foreach (var group in GroupRollbackRecords(appliedActionsInThisTweak))
                 {
+                    var record = group[0];
                     IActionHandler? handler = _handlers.FirstOrDefault(h => h.CanHandle(record.ActionType));
                     if (handler != null)
                     {
@@ -216,6 +236,10 @@ public sealed class TweakRunner
                                 rollbackSucceeded = false;
                                 rollbackFailedSteps.Add(undoRes.Message ?? $"{record.ActionType}:{record.TargetIdentifier}");
                             }
+                            else
+                            {
+                                _context.Journal.MarkRecordsReverted(group);
+                            }
                         }
                         catch (Exception ex)
                         {
@@ -223,11 +247,11 @@ public sealed class TweakRunner
                             rollbackFailedSteps.Add(ex.Message);
                         }
                     }
-                }
-
-                if (appliedActionsInThisTweak.Count > 0)
-                {
-                    _context.Journal.MarkRecordsReverted(appliedActionsInThisTweak);
+                    else
+                    {
+                        rollbackSucceeded = false;
+                        rollbackFailedSteps.Add($"No undo handler for {record.ActionType}.");
+                    }
                 }
 
                 TweakExecutionStatus status;
@@ -278,6 +302,22 @@ public sealed class TweakRunner
 
     public async Task<ActionResult> UndoTweakAsync(TweakDefinition tweak)
     {
+        await _operationGate.WaitAsync();
+        try
+        {
+            using var operation = _context.IsDryRun ? null : await _context.Journal.AcquireOperationAsync();
+            return await UndoTweakCoreAsync(tweak);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            return new ActionResult { Success = false, Message = ex.Message, FailedSteps = new() { ex.Message } };
+        }
+        finally { _operationGate.Release(); }
+    }
+
+    private async Task<ActionResult> UndoTweakCoreAsync(TweakDefinition tweak)
+    {
+        if (_context.IsDryRun) return ActionResult.Ok("Dry run: no system or journal changes made.");
         var executedSteps = new List<string>();
         var failedSteps = new List<string>();
 
@@ -334,11 +374,41 @@ public sealed class TweakRunner
                             failedSteps.Add($"Exception restoring {record.ActionType} ({record.TargetIdentifier}): {ex.Message}");
                         }
                     }
+                    else
+                    {
+                        failedSteps.Add($"No undo handler for {record.ActionType}.");
+                    }
                 }
+
+                var scriptRecords = activeRecordsForTweak.Where(r => IsStatelessType(r.ActionType)).ToList();
+                foreach (var group in GroupRollbackRecords(scriptRecords.Where(r => r.UndoActions is { Count: > 0 })))
+                {
+                    var record = group[0];
+                    var handler = _handlers.FirstOrDefault(h => h.CanHandle(record.ActionType));
+                    if (handler == null)
+                    {
+                        failedSteps.Add($"No undo handler for {record.ActionType}.");
+                        continue;
+                    }
+                    try
+                    {
+                        var result = await handler.UndoAsync(record, _context);
+                        if (result.Success)
+                        {
+                            _context.Journal.MarkRecordsReverted(group);
+                            executedSteps.Add($"Executed catalog undo script: {record.ActionType} (saved rollback plan).");
+                        }
+                        else failedSteps.Add(result.Message ?? "Saved script rollback failed.");
+                    }
+                    catch (Exception ex) { failedSteps.Add(ex.Message); }
+                }
+                bool needsCatalogScripts = scriptRecords.Count == 0 || scriptRecords.Any(r => r.UndoActions is not { Count: > 0 });
+                if (scriptRecords.Any(r => r.UndoActions is not { Count: > 0 }) && !tweak.Undo.Any(a => IsStatelessType(a.Type)))
+                    failedSteps.Add("No rollback script is available for the recorded PowerShell changes.");
 
                 // B. Stateless actions: run matching catalog undo actions of type PowerShell/Script
                 // Do NOT run catalog registry/service undo items (the journal already restored their baseline!)
-                for (int i = 0; i < tweak.Undo.Count; i++)
+                for (int i = 0; needsCatalogScripts && i < tweak.Undo.Count; i++)
                 {
                     ActionItem action = tweak.Undo[i];
                     if (IsStatelessType(action.Type))
@@ -363,6 +433,7 @@ public sealed class TweakRunner
                                 failedSteps.Add($"Catalog undo script exception: {action.Type} (index {i}): {ex.Message}");
                             }
                         }
+                        else failedSteps.Add($"No undo handler for {action.Type}.");
                     }
                 }
             }
@@ -373,6 +444,11 @@ public sealed class TweakRunner
                 {
                     ActionItem action = tweak.Undo[i];
                     IActionHandler? handler = _handlers.FirstOrDefault(h => h.CanHandle(action.Type));
+                    if (handler == null)
+                    {
+                        failedSteps.Add($"No undo handler for {action.Type}.");
+                        continue;
+                    }
                     if (handler != null)
                     {
                         try
@@ -429,8 +505,27 @@ public sealed class TweakRunner
         }
     }
 
-    public async Task<ActionResult> RollbackSessionAsync(RollbackJournalSession session)
+    public async Task<ActionResult> RollbackSessionAsync(RollbackJournalSession session, IReadOnlyCollection<string>? tweakIds = null)
     {
+        await _operationGate.WaitAsync();
+        try
+        {
+            using var operation = _context.IsDryRun ? null : await _context.Journal.AcquireOperationAsync();
+            return await RollbackSessionCoreAsync(session, tweakIds);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            return new ActionResult { Success = false, Message = ex.Message, FailedSteps = new() { ex.Message } };
+        }
+        finally { _operationGate.Release(); }
+    }
+
+    private async Task<ActionResult> RollbackSessionCoreAsync(RollbackJournalSession session, IReadOnlyCollection<string>? tweakIds)
+    {
+        if (_context.IsDryRun) return ActionResult.Ok("Dry run: no system or journal changes made.");
+        var persistedSession = _context.Journal.GetAllSessions().FirstOrDefault(s => s.SessionId == session.SessionId);
+        if (persistedSession == null) return new ActionResult { Success = false, Message = "The journal session no longer exists." };
+        session = persistedSession;
         var executedSteps = new List<string>();
         var failedSteps = new List<string>();
 
@@ -441,13 +536,14 @@ public sealed class TweakRunner
         {
             // Replay records in reverse order (same as undo)
             var recordsToRevert = session.Records
-                .Where(r => !r.IsReverted)
+                .Where(r => !r.IsReverted && (tweakIds == null || tweakIds.Contains(r.TweakId, StringComparer.OrdinalIgnoreCase)))
                 .OrderByDescending(r => r.AppliedAtUtc)
                 .ThenByDescending(r => r.ActionIndex)
                 .ToList();
 
-            foreach (JournalActionRecord record in recordsToRevert)
+            foreach (var group in GroupRollbackRecords(recordsToRevert))
             {
+                var record = group[0];
                 if (!IsStatelessType(record.ActionType) && HandOverToNewerTweak(record))
                 {
                     executedSteps.Add($"Kept {record.ActionType} ({record.TargetIdentifier}): another applied tweak still sets it");
@@ -467,9 +563,12 @@ public sealed class TweakRunner
                         if (res.Success)
                         {
                             executedSteps.Add($"Restored {record.ActionType} ({record.TargetIdentifier}) from session {session.SessionId}");
-                            record.IsReverted = true;
-                            record.RevertedAtUtc = DateTime.UtcNow;
-                            _context.Journal.MarkRecordsReverted(new[] { record });
+                            foreach (var restored in group)
+                            {
+                                restored.IsReverted = true;
+                                restored.RevertedAtUtc = DateTime.UtcNow;
+                            }
+                            _context.Journal.MarkRecordsReverted(group);
                         }
                         else
                         {
@@ -481,11 +580,17 @@ public sealed class TweakRunner
                         failedSteps.Add($"Exception restoring {record.ActionType} ({record.TargetIdentifier}): {ex.Message}");
                     }
                 }
+                else
+                {
+                    failedSteps.Add($"No undo handler for {record.ActionType}.");
+                }
                 _detector.InvalidateCache(record.TweakId);
             }
 
-            // Mark the session complete
-            _context.Journal.CompleteSession(session);
+            if (failedSteps.Count == 0 && !session.IsCompleted && session.Records.All(r => r.IsReverted))
+            {
+                _context.Journal.CompleteSession(session.SessionId);
+            }
 
             bool success = failedSteps.Count == 0;
             string message = success
@@ -527,6 +632,7 @@ public sealed class TweakRunner
             var res = await RollbackSessionAsync(session);
             allExecuted.AddRange(res.ExecutedSteps);
             allFailed.AddRange(res.FailedSteps);
+            if (!res.Success && res.FailedSteps.Count == 0) allFailed.Add(res.Message ?? "Session rollback failed.");
         }
 
         bool success = allFailed.Count == 0;
@@ -546,7 +652,7 @@ public sealed class TweakRunner
         var unfinished = _context.Journal.GetUnfinishedSessions();
         foreach (var session in unfinished)
         {
-            _context.Journal.CompleteSession(session);
+            _context.Journal.CompleteSession(session.SessionId);
         }
     }
 
@@ -555,6 +661,18 @@ public sealed class TweakRunner
         if (string.IsNullOrWhiteSpace(type)) return false;
         return string.Equals(type, "PowerShell", StringComparison.OrdinalIgnoreCase) ||
                string.Equals(type, "Script", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static IEnumerable<List<JournalActionRecord>> GroupRollbackRecords(IEnumerable<JournalActionRecord> records)
+    {
+        // Restore stateful baselines before scripts that refresh Windows settings. A tweak's saved script plan
+        // appears on every write-ahead script record, but must run only once for that plan.
+        var ordered = records.OrderBy(r => IsStatelessType(r.ActionType))
+            .ThenByDescending(r => r.AppliedAtUtc).ThenByDescending(r => r.ActionIndex);
+        return ordered.GroupBy(r => IsStatelessType(r.ActionType) && r.UndoActions is { Count: > 0 }
+            ? $"plan:{r.TweakId}:{JsonSerializer.Serialize(r.UndoActions)}"
+            : $"record:{r.TweakId}:{r.ActionType}:{r.TargetIdentifier}:{r.AppliedAtUtc:O}:{r.ActionIndex}")
+            .Select(g => g.ToList());
     }
 
     private void RecordAdoptedState(TweakDefinition tweak)
@@ -615,13 +733,10 @@ public sealed class TweakRunner
             return true;
         }
 
-        int countBefore = _restoreService.GetRestorePointCount();
         RestorePointResult createResult = _restoreService.CreateRestorePoint($"WinVelo Session {DateTime.Now:yyyy-MM-dd HH:mm}");
-
-        int countAfter = _restoreService.GetRestorePointCount();
-
-        // Verification: If count didn't increase OR result indicated failure/throttled
-        if (!createResult.Success || countAfter <= countBefore)
+        // The restore service verifies a new sequence number; retention can remove an older point
+        // during creation, so the total count does not necessarily increase.
+        if (!createResult.Success)
         {
             string reason = createResult.WasThrottledOrSkipped
                 ? "Windows restricted creation (24-hour frequency limit)."

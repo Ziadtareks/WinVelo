@@ -136,7 +136,6 @@ public sealed class MemoryOptimizerService : IMemoryOptimizerService
             // 3. Trim process working sets (EmptyWorkingSet)
             int currentPid = Process.GetCurrentProcess().Id;
             int trimmedCount = 0;
-            long estimatedWorkingSetFreed = 0;
 
             try
             {
@@ -149,9 +148,6 @@ public sealed class MemoryOptimizerService : IMemoryOptimizerService
                         if (proc.Id <= 4 || proc.Id == currentPid) continue;
                         if (proc.HasExited) continue;
 
-                        long ws = 0;
-                        try { ws = proc.WorkingSet64; } catch { }
-
                         IntPtr hProc = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_SET_QUOTA, false, proc.Id);
                         if (hProc != IntPtr.Zero)
                         {
@@ -160,10 +156,6 @@ public sealed class MemoryOptimizerService : IMemoryOptimizerService
                                 if (EmptyWorkingSet(hProc))
                                 {
                                     trimmedCount++;
-                                    if (ws > 50 * 1024 * 1024)
-                                    {
-                                        estimatedWorkingSetFreed += (long)(ws * 0.4);
-                                    }
                                 }
                             }
                             finally
@@ -194,10 +186,6 @@ public sealed class MemoryOptimizerService : IMemoryOptimizerService
             {
                 bytesFreed = (long)(afterAvail - beforeAvail);
             }
-            else
-            {
-                bytesFreed = Math.Max(128L * 1024 * 1024, estimatedWorkingSetFreed);
-            }
 
             string formatted = FormatBytes(bytesFreed);
 
@@ -206,9 +194,9 @@ public sealed class MemoryOptimizerService : IMemoryOptimizerService
                 BytesFreed = bytesFreed,
                 FormattedFreed = formatted,
                 UsedRamBeforeGb = Math.Round(beforeUsedGb, 1),
-                UsedRamAfterGb = Math.Round(Math.Min(beforeUsedGb, afterUsedGb), 1),
+                UsedRamAfterGb = Math.Round(afterUsedGb, 1),
                 LoadPercentBefore = beforeLoad,
-                LoadPercentAfter = Math.Min(beforeLoad, afterLoad),
+                LoadPercentAfter = afterLoad,
                 ProcessesTrimmedCount = trimmedCount
             };
         }, cancellationToken);

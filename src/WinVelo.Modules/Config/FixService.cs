@@ -54,7 +54,7 @@ public sealed class FixService : IFixService
                 Description = "Clears the local DNS cache to resolve domain name resolution errors and connection drops.",
                 Category = "Network",
                 Severity = "Common",
-                Script = "ipconfig /flushdns; Clear-DnsClientCache"
+                Script = "ipconfig /flushdns; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; Clear-DnsClientCache"
             },
             new()
             {
@@ -63,7 +63,7 @@ public sealed class FixService : IFixService
                 Description = "Restores network adapter sockets and TCP/IP protocol configurations back to clean defaults.",
                 Category = "Network",
                 Severity = "Advanced",
-                Script = "netsh winsock reset; netsh int ip reset; ipconfig /flushdns"
+                Script = "netsh winsock reset; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; netsh int ip reset; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; ipconfig /flushdns; exit $LASTEXITCODE"
             },
             new()
             {
@@ -81,7 +81,7 @@ public sealed class FixService : IFixService
                 Description = "Scans system files for corruption and repairs missing or damaged system components.",
                 Category = "System",
                 Severity = "Advanced",
-                Script = "sfc /scannow; DISM /Online /Cleanup-Image /RestoreHealth"
+                Script = "DISM /Online /Cleanup-Image /RestoreHealth; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; sfc /scannow; exit $LASTEXITCODE"
             },
             new()
             {
@@ -99,7 +99,7 @@ public sealed class FixService : IFixService
                 Description = "Configures Windows Time to synchronize against pool.ntp.org and updates the clock immediately.",
                 Category = "System",
                 Severity = "Common",
-                Script = "w32tm /config /syncfromflags:manual /manualpeerlist:pool.ntp.org; w32tm /config /update; Restart-Service w32time; w32tm /resync"
+                Script = "w32tm /config /syncfromflags:manual /manualpeerlist:pool.ntp.org; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; w32tm /config /update; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; Restart-Service w32time; w32tm /resync; exit $LASTEXITCODE"
             },
             new()
             {
@@ -117,7 +117,7 @@ public sealed class FixService : IFixService
                 Description = "Clears and resets the Microsoft Store cache without changing account settings or installed apps.",
                 Category = "Store",
                 Severity = "Common",
-                Script = "wsreset.exe -i"
+                Script = "wsreset.exe -i; exit $LASTEXITCODE"
             },
             new()
             {
@@ -162,9 +162,9 @@ public sealed class FixService : IFixService
 
         if (targetFix == null)
         {
-            return await runner.RunAsync<SystemFixDefinition>(
+            return await runner.RunAsync(
                 $"Execute Fix ({fixId})",
-                Array.Empty<SystemFixDefinition>(),
+                new[] { fixId },
                 (item, ct) => Task.FromResult(new OperationItemResult
                 {
                     Id = fixId,

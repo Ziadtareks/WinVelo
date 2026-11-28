@@ -57,10 +57,10 @@ public sealed class All141TweaksEndToEndTests
     }
 
     [Fact]
-    public async Task All141Tweaks_DetectApplyAndUndo_ZeroErrorsAndCleanTransitions()
+    public async Task All141Tweaks_ApplyAndUndo_ReportReversibleAndIrreversibleOutcomesHonestly()
     {
         var tweaks = LoadAllCatalogTweaks();
-        Assert.Equal(140, tweaks.Count);
+        Assert.Equal(141, tweaks.Count);
 
         string testJournalDir = Path.Combine(Path.GetTempPath(), "WinVeloTests_All141_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(testJournalDir);
@@ -70,8 +70,8 @@ public sealed class All141TweaksEndToEndTests
         foreach (var tweak in tweaks)
         {
             var fakeRegistry = new FakeRegistryService();
-            var fakeServices = new FakeServicesService();
-            var fakeTasks = new FakeTaskSchedulerService();
+            var fakeServices = new FakeServicesService { AutoRegisterServices = true };
+            var fakeTasks = new FakeTaskSchedulerService { AutoRegisterTasks = true };
             var fakeRestore = new FakeRestoreService();
             var fakeShell = new FakeShellService();
 
@@ -112,8 +112,16 @@ public sealed class All141TweaksEndToEndTests
             bool postApplyActive = await detector.IsTweakActiveAsync(tweak, useCache: false);
             Assert.True(postApplyActive, $"Tweak '{tweak.Id}' should be detected as Active after apply.");
 
-            // 4. Undo: Must succeed
+            // A registry marker disappearing does not mean a script's irreversible effects were undone.
             var undoResult = await runner.UndoTweakAsync(tweak);
+            if (!tweak.Reversible && tweak.Apply.Any(a => a.Type is "PowerShell" or "Script") &&
+                !tweak.Undo.Any(a => a.Type is "PowerShell" or "Script"))
+            {
+                Assert.False(undoResult.Success, $"{tweak.Id} must not claim to undo irreversible script effects.");
+                Assert.Contains(journal.GetAllSessions().SelectMany(s => s.Records),
+                    r => r.TweakId == tweak.Id && r.ActionType == "PowerShell" && !r.IsReverted);
+                continue;
+            }
             Assert.True(undoResult.Success, $"Tweak '{tweak.Id}' failed to undo: {undoResult.Message}");
 
             // 5. Post-Undo Detection: Must detect Default / Inactive
@@ -131,7 +139,7 @@ public sealed class All141TweaksEndToEndTests
     public async Task All141Tweaks_BatchApplyAndRollback_ZeroErrors()
     {
         var tweaks = LoadAllCatalogTweaks();
-        Assert.Equal(140, tweaks.Count);
+        Assert.Equal(141, tweaks.Count);
 
         string testJournalDir = Path.Combine(Path.GetTempPath(), "WinVeloTests_Batch141_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(testJournalDir);
@@ -167,13 +175,13 @@ public sealed class All141TweaksEndToEndTests
 
             var runner = new TweakRunner(handlers, context, fakeRestore, detector);
 
-            // Execute all 140 tweaks together as a single batch
+            // Execute all 141 tweaks together as a single batch
             var report = await runner.ApplyBatchAsync(tweaks);
 
             // Verify: 0 failed tweaks
             var failures = string.Join("; ", report.Results.Where(r => r.Status == TweakExecutionStatus.Failed).Select(r => $"{r.TweakId}: {r.Message}"));
             Assert.True(report.FailedCount == 0, $"Failed tweaks: {failures}");
-            Assert.Equal(140, report.Results.Count);
+            Assert.Equal(141, report.Results.Count);
 
             // Every tweak is either Applied or Skipped (due to overlapping prerequisites)
             foreach (var res in report.Results)

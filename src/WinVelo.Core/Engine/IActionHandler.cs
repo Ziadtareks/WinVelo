@@ -53,3 +53,10 @@ public interface IActionHandler
     Task<ActionResult> UndoAsync(JournalActionRecord record, ExecutionContext context);
     ActionPreview Preview(ActionItem action, ExecutionContext context);
 }
+
+/// <summary>Captures the catalog rollback plan in the write-ahead record before running a script.</summary>
+public interface IUndoAwareActionHandler
+{
+    Task<ActionResult> ExecuteWithUndoAsync(ActionItem action, string tweakId, int actionIndex,
+        ExecutionContext context, IReadOnlyList<ActionItem> undoActions);
+}

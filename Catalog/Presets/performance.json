@@ -57,7 +57,7 @@
     },
     {
       "id": "essential.restorepoint",
-      "reason": "One-time action — run it from Tweaks when you need it"
+      "reason": "High risk — enable individually from Tweaks"
     },
     {
       "id": "essential.services",
@@ -101,6 +101,10 @@
     },
     {
       "id": "performance.system.storage-sense",
+      "reason": "Personal preference — choose it yourself in Tweaks"
+    },
+    {
+      "id": "performance.system.storage-sense-disable",
       "reason": "Personal preference — choose it yourself in Tweaks"
     },
     {

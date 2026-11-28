@@ -94,6 +94,65 @@ public sealed class HistoryPageTests : IDisposable
     }
 
     [Fact]
+    public async Task UndoSession_PreservesMetadataAndOnlyRevertsSelectedTweaks()
+    {
+        var (vm, service, _, dialog) = CreateFixture();
+        var journal = new RollbackJournalManager(_testJournalDir);
+        var original = journal.StartSession("test", "1.0.3");
+        foreach (string id in new[] { "ui.explorer.show-file-extensions", "pref.darkmode" })
+        {
+            journal.RecordActionWriteAhead(new JournalActionRecord
+            {
+                TweakId = id, ActionType = "Registry", TargetIdentifier = $"HKCU\\Software\\WinVeloHistoryTest\\{id}", ExistedBefore = false
+            });
+        }
+        journal.CompleteSession();
+        vm.RefreshHistory();
+        await vm.UndoSessionAsync(vm.Sessions.Single());
+        dialog.PreviewItems.Single(i => i.Id == "pref.darkmode").IsSelected = false;
+        await dialog.ConfirmPreviewAsync();
+
+        var saved = service.GetAllSessions().Single(s => s.SessionId == original.SessionId);
+        Assert.Equal("test", saved.Mode);
+        Assert.Equal("1.0.3", saved.AppVersion);
+        Assert.True(saved.Records.Single(r => r.TweakId == "ui.explorer.show-file-extensions").IsReverted);
+        Assert.False(saved.Records.Single(r => r.TweakId == "pref.darkmode").IsReverted);
+    }
+
+    [Fact]
+    public async Task UndoSession_PreviewExcludesRevertedRecordsAndIncludesRemovedCatalogTweaks()
+    {
+        var (vm, _, _, dialog) = CreateFixture();
+        var journal = new RollbackJournalManager(_testJournalDir);
+        journal.StartSession("test", "1.0.3");
+        journal.RecordActionWriteAhead(new JournalActionRecord { TweakId = "pref.darkmode", ActionType = "Registry", TargetIdentifier = @"HKCU\Software\History\Old", IsReverted = true });
+        journal.RecordActionWriteAhead(new JournalActionRecord { TweakId = "removed.catalog.tweak", ActionType = "Registry", TargetIdentifier = @"HKCU\Software\History\Remaining" });
+        journal.CompleteSession();
+        vm.RefreshHistory();
+
+        await vm.UndoSessionAsync(vm.Sessions.Single());
+
+        Assert.Equal("removed.catalog.tweak", Assert.Single(dialog.PreviewItems).Id);
+        await dialog.ConfirmPreviewAsync();
+        Assert.All(journal.GetAllSessions().Single().Records, record => Assert.True(record.IsReverted));
+    }
+
+    [Fact]
+    public async Task ApplyingMultipleTweaks_CreatesOneSessionAndOneRestorePoint()
+    {
+        var (_, service, restore, _) = CreateFixture();
+        int before = restore.GetRestorePointCount();
+        var tweaks = service.LoadCatalog().Where(t => t.Id is "ui.explorer.show-file-extensions" or "pref.darkmode").ToList();
+        Assert.Equal(2, tweaks.Count);
+        var result = await service.ApplyTweaksAsync(tweaks, new OperationRunner());
+        Assert.Equal(2, result.SucceededCount);
+        Assert.Equal(before + 1, restore.GetRestorePointCount());
+        var session = Assert.Single(service.GetAllSessions());
+        Assert.Equal(2, session.Records.Select(r => r.TweakId).Distinct().Count());
+        Assert.StartsWith(WinVeloStoragePaths.GetStorageRoot(true), service.BackupManager.BackupsRootDirectory);
+    }
+
+    [Fact]
     public void HistoryPage_DetectsTriggerSources_AndGroupsTweaks()
     {
         var (vm, _, _, _) = CreateFixture();

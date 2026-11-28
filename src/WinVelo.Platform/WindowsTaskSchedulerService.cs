@@ -1,4 +1,5 @@
-using System.Diagnostics;
+using System.Xml;
+using System.Xml.Linq;
 using WinVelo.Core.Interfaces;
 using WinVelo.Core.Safety;
 
@@ -29,77 +30,47 @@ public sealed class WindowsTaskSchedulerService : ITaskSchedulerService
     {
         EnsureNotTestMode();
         string full = CombineTaskPath(path, taskName);
-        using var process = Process.Start(new ProcessStartInfo
-        {
-            FileName = "schtasks.exe",
-            Arguments = $"/query /tn \"{full}\"",
-            CreateNoWindow = true,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        });
-        process?.WaitForExit(3000);
-        return process?.ExitCode == 0;
+        var result = WindowsShellService.RunCoreAsync("schtasks.exe", new[] { "/query", "/tn", full }, 3,
+            CancellationToken.None, null).GetAwaiter().GetResult();
+        if (result.TimedOut || result.FailedToStart) throw new InvalidOperationException($"Could not query task '{full}': {result.StdErr}");
+        return result.Success;
     }
 
     public bool IsTaskEnabled(string path, string taskName)
     {
         EnsureNotTestMode();
         string full = CombineTaskPath(path, taskName);
-        using var process = Process.Start(new ProcessStartInfo
-        {
-            FileName = "schtasks.exe",
-            Arguments = $"/query /tn \"{full}\" /v /fo list",
-            CreateNoWindow = true,
-            UseShellExecute = false,
-            RedirectStandardOutput = true
-        });
-        string output = process?.StandardOutput.ReadToEnd() ?? "";
-        process?.WaitForExit(3000);
+        string output = WindowsShellService.RunChecked("schtasks.exe", new[] { "/query", "/tn", full, "/xml" }, 3);
+        return ReadEnabledFromXml(output);
+    }
 
-        return !output.Contains("Status: Disabled", StringComparison.OrdinalIgnoreCase) &&
-               !output.Contains("Scheduled Task State: Disabled", StringComparison.OrdinalIgnoreCase);
+    internal static bool ReadEnabledFromXml(string xml)
+    {
+        var document = XDocument.Parse(xml.TrimStart('\uFEFF'));
+        XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+        if (document.Root?.Name != ns + "Task") throw new XmlException("Unexpected scheduled task XML.");
+        string? enabled = document.Root.Element(ns + "Settings")?.Element(ns + "Enabled")?.Value;
+        return enabled == null || XmlConvert.ToBoolean(enabled.Trim());
     }
 
     public void EnableTask(string path, string taskName)
     {
         EnsureNotTestMode();
         string full = CombineTaskPath(path, taskName);
-        using var process = Process.Start(new ProcessStartInfo
-        {
-            FileName = "schtasks.exe",
-            Arguments = $"/change /tn \"{full}\" /enable",
-            CreateNoWindow = true,
-            UseShellExecute = false
-        });
-        process?.WaitForExit(5000);
+        WindowsShellService.RunChecked("schtasks.exe", new[] { "/change", "/tn", full, "/enable" }, 5);
     }
 
     public void DisableTask(string path, string taskName)
     {
         EnsureNotTestMode();
         string full = CombineTaskPath(path, taskName);
-        using var process = Process.Start(new ProcessStartInfo
-        {
-            FileName = "schtasks.exe",
-            Arguments = $"/change /tn \"{full}\" /disable",
-            CreateNoWindow = true,
-            UseShellExecute = false
-        });
-        process?.WaitForExit(5000);
+        WindowsShellService.RunChecked("schtasks.exe", new[] { "/change", "/tn", full, "/disable" }, 5);
     }
 
     public void DeleteTask(string path, string taskName)
     {
         EnsureNotTestMode();
         string full = CombineTaskPath(path, taskName);
-        using var process = Process.Start(new ProcessStartInfo
-        {
-            FileName = "schtasks.exe",
-            Arguments = $"/delete /tn \"{full}\" /f",
-            CreateNoWindow = true,
-            UseShellExecute = false
-        });
-        process?.WaitForExit(5000);
+        WindowsShellService.RunChecked("schtasks.exe", new[] { "/delete", "/tn", full, "/f" }, 5);
     }
 }
