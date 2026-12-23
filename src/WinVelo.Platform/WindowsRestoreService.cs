@@ -19,6 +19,12 @@ public sealed class WindowsRestoreService : ISystemRestoreService
         }
     }
 
+    private static WinVelo.Core.Models.PowerShellResult Query(string script, int timeoutSeconds = 10)
+    {
+        EnsureNotTestMode();
+        return new WindowsShellService().ExecutePowerShellAsync(script, timeoutSeconds).GetAwaiter().GetResult();
+    }
+
     public bool IsSystemRestoreEnabled()
     {
         EnsureNotTestMode();
@@ -26,11 +32,11 @@ public sealed class WindowsRestoreService : ISystemRestoreService
         {
             // Existing restore points do not prove protection is enabled. The WMI configuration reports
             // RPSessionInterval=0 when protection is disabled (Microsoft SystemRestoreConfig contract).
-            string output = RunPowerShell("$policy = Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\SystemRestore' -ErrorAction SilentlyContinue; " +
+            var res = Query("$policy = Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\SystemRestore' -ErrorAction SilentlyContinue; " +
                 "if ($policy.DisableSR -eq 1) { 'False' } else { " +
                 "$config = Get-CimInstance -Namespace root/default -ClassName SystemRestoreConfig; " +
                 "[bool]($config -and $config.RPSessionInterval -gt 0) }", 10);
-            return bool.TryParse(output.Trim(), out bool enabled) && enabled;
+            return res.Success && bool.TryParse(res.StdOut.Trim(), out bool enabled) && enabled;
         }
         catch
         {
@@ -44,7 +50,7 @@ public sealed class WindowsRestoreService : ISystemRestoreService
         if (string.IsNullOrWhiteSpace(drive) || drive.Length != 3 || !char.IsAsciiLetter(drive[0]) || drive[1] != ':' || drive[2] != '\\') return false;
         try
         {
-            RunPowerShell($"Enable-ComputerRestore -Drive '{drive}'", 30);
+            if (!Query($"Enable-ComputerRestore -Drive '{drive}'", 30).Success) return false;
             return IsSystemRestoreEnabled();
         }
         catch
@@ -146,8 +152,9 @@ public sealed class WindowsRestoreService : ISystemRestoreService
         EnsureNotTestMode();
         try
         {
-            string output = RunPowerShell("@(Get-ComputerRestorePoint | Select-Object SequenceNumber, Description, " +
-                "@{Name='CreationTimeString';Expression={$_.ConvertToDateTime($_.CreationTime).ToString('o')}}, RestorePointType) | ConvertTo-Json -Compress", 10).Trim();
+            var result = Query("@(Get-ComputerRestorePoint -ErrorAction Stop | Select-Object SequenceNumber, Description, @{Name='CreationTimeString';Expression={if ($_.CreationTime -is [datetime]) { $_.CreationTime.ToString('o') } else { [System.Management.ManagementDateTimeConverter]::ToDateTime($_.CreationTime).ToString('o') }}}, @{Name='RestorePointType';Expression={[string]$_.RestorePointType}}) | ConvertTo-Json -Compress");
+            if (!result.Success) return Array.Empty<RestorePointItem>();
+            string output = result.StdOut.Trim();
 
             if (string.IsNullOrWhiteSpace(output) || output == "null")
             {
@@ -176,9 +183,6 @@ public sealed class WindowsRestoreService : ISystemRestoreService
             return Array.Empty<RestorePointItem>();
         }
     }
-
-    private static string RunPowerShell(string script, int timeoutSeconds) =>
-        WindowsShellService.RunChecked("powershell.exe", new[] { "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference = 'Stop'; " + script }, timeoutSeconds);
 
     internal static RestorePointItem ParseRestorePointElement(System.Text.Json.JsonElement el)
     {

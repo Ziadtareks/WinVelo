@@ -74,6 +74,41 @@ public sealed partial class ToolboxViewModel : ObservableObject
     public ObservableCollection<WindowsServiceInfo> ServicesList { get; } = new();
     public ObservableCollection<SystemFixDefinition> FixesList { get; } = new();
     public ObservableCollection<DnsProviderDefinition> DnsProviders { get; } = new();
+    public ObservableCollection<DnsAdapter> DnsAdapters { get; } = new();
+    [ObservableProperty] private DnsAdapter? _selectedDnsAdapter;
+    [ObservableProperty] private bool _useDnsOverHttps;
+
+    partial void OnSelectedDnsAdapterChanged(DnsAdapter? value)
+    {
+        foreach (var provider in DnsProviders) provider.IsActive = false;
+        if (value != null) _ = RefreshActiveDnsAsync(value.Index);
+    }
+    private async Task RefreshActiveDnsAsync(int index)
+    {
+        try
+        {
+            string? id = await _dnsService.GetCurrentProviderIdAsync(index);
+            if (id != null && SelectedDnsAdapter?.Index == index) foreach (var provider in DnsProviders) provider.IsActive = provider.Id == id;
+        }
+        catch (Exception ex) { DnsStatusText = ex.Message; }
+    }
+
+    private Task? _dnsRefreshTask;
+    public Task RefreshDnsAdaptersAsync() => _dnsRefreshTask is { IsCompleted: false }
+        ? _dnsRefreshTask : _dnsRefreshTask = RefreshDnsAdaptersCoreAsync();
+
+    private async Task RefreshDnsAdaptersCoreAsync()
+    {
+        try
+        {
+            var adapters = await _dnsService.GetAdaptersAsync();
+            int? selected = SelectedDnsAdapter?.Index;
+            DnsAdapters.Clear();
+            foreach (var adapter in adapters) DnsAdapters.Add(adapter);
+            SelectedDnsAdapter = DnsAdapters.FirstOrDefault(a => a.Index == selected) ?? DnsAdapters.FirstOrDefault(a => a.IsDefault) ?? DnsAdapters.FirstOrDefault();
+        }
+        catch (Exception ex) { DnsStatusText = LocalizationManager.T("Unable to read network adapters: {0}", ex.Message); }
+    }
 
     public ToolboxViewModel(
         ICleanerService cleanerService,
@@ -198,10 +233,29 @@ public sealed partial class ToolboxViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private async Task RunFixAsync(SystemFixDefinition? fix)
+    [RelayCommand] private Task StartServiceAsync(WindowsServiceInfo service) => ChangeServiceAsync(service, true);
+    [RelayCommand] private Task StopServiceAsync(WindowsServiceInfo service) => ChangeServiceAsync(service, false);
+    private async Task ChangeServiceAsync(WindowsServiceInfo service, bool start)
     {
-        if (fix == null) return;
+        if (!WinVelo.App.Services.AppAdminGuard.EnsureAdmin("change Windows services")) return;
+        bool ok = await Task.Run(() => _servicesService.ToggleServiceStateAsync(service.ServiceName, start));
+        Status = ok ? "Service updated." : "Service change failed or is protected.";
+        var actual = await Task.Run(() => _servicesService.GetServices().FirstOrDefault(s => s.ServiceName == service.ServiceName));
+        if (actual != null) { service.Status = actual.Status; service.StartupType = actual.StartupType; }
+    }
+    [RelayCommand]
+    private async Task SetServiceStartupAsync(WindowsServiceInfo service)
+    {
+        if (!WinVelo.App.Services.AppAdminGuard.EnsureAdmin("change service startup settings")) return;
+        bool ok = await Task.Run(() => _servicesService.SetStartupTypeAsync(service.ServiceName, service.StartupType));
+        Status = ok ? "Service startup updated." : "Service change failed or is protected.";
+        var actual = await Task.Run(() => _servicesService.GetServices().FirstOrDefault(s => s.ServiceName == service.ServiceName));
+        if (actual != null) service.StartupType = actual.StartupType;
+    }
+
+    [RelayCommand]
+    private async Task RunFixAsync(SystemFixDefinition fix)
+    {
         if (!WinVelo.App.Services.AppAdminGuard.EnsureAdmin("run system maintenance fixes"))
         {
             FixStatusText = LocalizationManager.T("Administrator privileges required to run fixes.");
@@ -216,37 +270,47 @@ public sealed partial class ToolboxViewModel : ObservableObject
             : LocalizationManager.T("Repair finished with notes: {0}.", report.Summary);
     }
 
-    [RelayCommand]
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ApplyDnsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ApplyFastestDnsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResetDnsToDhcpCommand))]
+    private bool _isApplyingDns;
+
+    private bool CanChangeDns() => !IsApplyingDns;
+
+    [RelayCommand(CanExecute = nameof(CanChangeDns))]
     private async Task ApplyDnsAsync(DnsProviderDefinition? provider)
     {
-        if (provider == null) return;
+        if (provider == null || IsApplyingDns) return;
         if (!WinVelo.App.Services.AppAdminGuard.EnsureAdmin("change DNS settings"))
         {
             DnsStatusText = LocalizationManager.T("Administrator privileges required to change DNS settings.");
             return;
         }
-
-        DnsStatusText = LocalizationManager.T("Applying {0} ({1})...", provider.Name, provider.PrimaryDns);
-        await Task.Yield();
-        bool ok = await Task.Run(async () => await _dnsService.ApplyDnsAsync(provider));
-        if (ok)
+        IsApplyingDns = true;
+        try
         {
-            foreach (var p in DnsProviders)
-            {
-                p.IsActive = (p.Id == provider.Id);
-            }
-            DnsStatusText = LocalizationManager.T("Applied {0} successfully.", provider.Name);
+            if (SelectedDnsAdapter == null) await RefreshDnsAdaptersAsync();
+            if (SelectedDnsAdapter == null) { DnsStatusText = LocalizationManager.T("Select a network adapter."); return; }
+            int adapterIndex = SelectedDnsAdapter.Index;
+            bool useDoh = UseDnsOverHttps && provider.PrimaryDns != "DHCP";
+            DnsStatusText = LocalizationManager.T("Applying {0} ({1})...", provider.Name, provider.PrimaryDns);
+            var result = await Task.Run(() => _dnsService.ApplyDnsWithResultAsync(provider, adapterIndex, useDoh));
+            // Show the applied provider even when the environment cannot read the adapter state back (for example simulation mode).
+            if (result.Success) foreach (var p in DnsProviders) p.IsActive = p.Id == provider.Id;
+            // Readback decoration must not replace the outcome of an already completed change.
+            try { await RefreshActiveDnsAsync(adapterIndex); } catch { }
+            DnsStatusText = result.Success
+                ? LocalizationManager.T("Applied {0} successfully.", provider.Name) + " " + LocalizationManager.T(result.Message)
+                : LocalizationManager.T("DNS change failed: {0}", result.Message);
         }
-        else
-        {
-            DnsStatusText = LocalizationManager.T("Failed to apply {0}.", provider.Name);
-        }
+        catch (Exception ex) { DnsStatusText = LocalizationManager.T("DNS change failed: {0}", ex.Message); }
+        finally { IsApplyingDns = false; }
     }
 
     [RelayCommand]
-    private async Task TestDnsLatencyAsync(DnsProviderDefinition? provider)
+    private async Task TestDnsLatencyAsync(DnsProviderDefinition provider)
     {
-        if (provider == null) return;
         DnsStatusText = LocalizationManager.T("Pinging {0}...", provider.PrimaryDns);
         await Task.Yield();
         int ping = await Task.Run(async () => await _dnsService.PingDnsAsync(provider.PrimaryDns));
@@ -274,7 +338,7 @@ public sealed partial class ToolboxViewModel : ObservableObject
     private async Task BenchmarkAllDnsAsync()
     {
         IsBenchmarkingDns = true;
-        DnsStatusText = LocalizationManager.T("Benchmarking top 5 DNS providers (3 pings each)...");
+        DnsStatusText = LocalizationManager.T("Benchmarking eligible DNS providers (3 queries each)...");
         await Task.Yield();
         try
         {
@@ -308,7 +372,7 @@ public sealed partial class ToolboxViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanChangeDns))]
     private async Task ApplyFastestDnsAsync()
     {
         if (!WinVelo.App.Services.AppAdminGuard.EnsureAdmin("apply DNS settings"))
@@ -317,11 +381,11 @@ public sealed partial class ToolboxViewModel : ObservableObject
             return;
         }
 
-        var responsive = DnsProviders.Where(p => p.PingMs > 0).ToList();
+        var responsive = DnsProviders.Where(p => p.PingMs >= 0 && p.BenchmarkEligible).ToList();
         if (responsive.Count == 0)
         {
             await BenchmarkAllDnsAsync();
-            responsive = DnsProviders.Where(p => p.PingMs > 0).ToList();
+            responsive = DnsProviders.Where(p => p.PingMs >= 0 && p.BenchmarkEligible).ToList();
         }
 
         var fastest = responsive.OrderBy(p => p.PingMs).FirstOrDefault();
@@ -335,7 +399,7 @@ public sealed partial class ToolboxViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanChangeDns))]
     private async Task ResetDnsToDhcpAsync()
     {
         if (!WinVelo.App.Services.AppAdminGuard.EnsureAdmin("reset DNS settings"))
@@ -344,57 +408,33 @@ public sealed partial class ToolboxViewModel : ObservableObject
             return;
         }
 
-        DnsStatusText = LocalizationManager.T("Resetting network adapters to Automatic (DHCP) DNS...");
-        await Task.Yield();
-        bool ok = await Task.Run(async () => await _networkOptimizer.ResetDnsToDhcpAsync());
-        if (ok)
-        {
-            foreach (var p in DnsProviders)
-            {
-                p.IsActive = (p.PrimaryDns == "DHCP");
-            }
-            DnsStatusText = LocalizationManager.T("Successfully reset network adapters to Automatic (DHCP) DNS.");
-        }
-        else
-        {
-            DnsStatusText = LocalizationManager.T("Failed to reset DNS. Ensure network adapter is active.");
-        }
+        var automatic = _dnsService.GetProviders().First(p => p.PrimaryDns == "DHCP");
+        await ApplyDnsAsync(automatic);
     }
 
     [RelayCommand]
     private async Task ToggleNagleAsync(object? parameter)
     {
-        if (_isRefreshingStates)
-        {
-            OnPropertyChanged(nameof(IsNagleDisabled));
-            return;
-        }
-
+        if (_isRefreshingStates) return;
         if (!WinVelo.App.Services.AppAdminGuard.EnsureAdmin("modify network packet optimization"))
         {
-            NetworkStatusText = LocalizationManager.T("Administrator privileges required to modify network settings.");
-            OnPropertyChanged(nameof(IsNagleDisabled));
             return;
         }
 
         bool target = parameter is bool b ? b : !IsNagleDisabled;
-        NetworkStatusText = target
-            ? LocalizationManager.T("Disabling Nagle's Algorithm (TCPNoDelay)...")
-            : LocalizationManager.T("Restoring default TCP packet batching...");
+        NetworkStatusText = $"{(target ? "Disabling Nagle's Algorithm (TCPNoDelay)" : "Restoring default TCP packet batching")}...";
         await Task.Yield();
 
         bool ok = await Task.Run(async () => await _networkOptimizer.SetNagleAlgorithmStateAsync(target));
         if (ok)
         {
             IsNagleDisabled = await Task.Run(async () => await _networkOptimizer.DetectNagleAlgorithmDisabledAsync());
-            OnPropertyChanged(nameof(IsNagleDisabled));
             NetworkStatusText = IsNagleDisabled
                 ? LocalizationManager.T("Nagle's Algorithm Disabled: TCPNoDelay active on active network adapter(s).")
                 : LocalizationManager.T("Standard TCP packet batching restored.");
         }
         else
         {
-            OnPropertyChanged(nameof(IsNagleDisabled));
             NetworkStatusText = LocalizationManager.T("Failed to update network adapter TCP parameters.");
         }
     }

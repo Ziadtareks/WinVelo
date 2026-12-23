@@ -78,16 +78,20 @@ public sealed class WindowsShellService : IShellService
         catch { }
     }
 
-    public async Task<PowerShellResult> ExecutePowerShellAsync(string script, int timeoutSeconds = 60)
+    public Task<PowerShellResult> ExecutePowerShellAsync(string script, int timeoutSeconds = 60)
+        => ExecutePowerShellAsync(script, timeoutSeconds, CancellationToken.None);
+
+    public async Task<PowerShellResult> ExecutePowerShellAsync(string script, int timeoutSeconds, CancellationToken cancellationToken)
     {
         EnsureNotTestMode();
 
         int effectiveTimeout = timeoutSeconds <= 0 ? 60 : Math.Min(timeoutSeconds, 3600);
 
         string wrappedScript =
-            "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';\r\n" +
+            "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $global:LASTEXITCODE = 0;\r\n" +
             "try {\r\n" +
             script + "\r\n" +
+            "if ($global:LASTEXITCODE -ne 0) { throw \"Native command failed with exit code $global:LASTEXITCODE\" }\r\n" +
             "} catch {\r\n" +
             "    [Console]::Error.WriteLine($_)\r\n" +
             "    exit 1\r\n" +
@@ -100,8 +104,8 @@ public sealed class WindowsShellService : IShellService
             "powershell.exe",
             new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodedCommand },
             effectiveTimeout,
-            CancellationToken.None,
-            outputEncoding: null);
+            cancellationToken,
+            outputEncoding: null).ConfigureAwait(false);
     }
 
     public Task<PowerShellResult> RunProcessAsync(string fileName, IReadOnlyList<string> arguments, int timeoutSeconds = 60, CancellationToken cancellationToken = default)
@@ -164,9 +168,9 @@ public sealed class WindowsShellService : IShellService
 
         try
         {
-            await process.WaitForExitAsync(cts.Token);
-            string stdout = await stdoutTask;
-            string stderr = await stderrTask;
+            await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+            string stdout = await stdoutTask.ConfigureAwait(false);
+            string stderr = await stderrTask.ConfigureAwait(false);
             stopwatch.Stop();
 
             return new PowerShellResult
@@ -193,8 +197,8 @@ public sealed class WindowsShellService : IShellService
             string stderr = string.Empty;
             try
             {
-                if (stdoutTask.IsCompleted) stdout = await stdoutTask;
-                if (stderrTask.IsCompleted) stderr = await stderrTask;
+                if (stdoutTask.IsCompleted) stdout = await stdoutTask.ConfigureAwait(false);
+                if (stderrTask.IsCompleted) stderr = await stderrTask.ConfigureAwait(false);
             }
             catch
             {

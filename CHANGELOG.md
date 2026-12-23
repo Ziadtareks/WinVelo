@@ -6,13 +6,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.7] - 2026-10-25
+
+### Fixed
+- Respect disabled IPv4/IPv6 bindings when applying, verifying or resetting DNS. Prevent false Google DNS failures on IPv4-only adapters.
+- Preserve native DNS errors, capture rollback baselines before writes, serialize DNS journal changes, verify address readback and verify restored address settings after a failed change. Keep incomplete rollback records recoverable.
+- Configure and verify DoH only for enabled protocol families. Reset to DHCP from the GUI regardless of the previous DoH checkbox selection.
+- Prevent overlapping GUI DNS writes, wrap long DNS status messages, and distinguish simulated success from real verification.
+- Honor CLI `--dry-run` for tweaks, tools, recovery and profiles; reject unknown, missing, duplicate or conflicting options with a readable error and nonzero exit code.
+- Keep a no-argument CLI console open with an interactive prompt; preserve it after invalid commands. Add `--interactive`, read-only `--dns-status`, `--adapter` and `--doh` options.
+- Add DNS protocol/DoH/rollback, CLI validation/dry-run and GUI DNS regression coverage.
+- Preserve Startup row containers and focus after toggles; make accessibility toggles execute the same command as a click. Exclude desktop.ini from Startup apps and keep simulated Startup folder entries separate from the host's files.
+- Require explicit opt-in for visible desktop tests, enable them only in the isolated CI UI job, and retain a second guard at app launch. Test screenshot capture never falls back to unrelated desktop windows.
+
+## [1.0.6] - 2026-10-23
+
+### Fixed
+- Prevent a reproducible UI synchronization-context deadlock in native command and PowerShell execution, including the health check after Apply.
+- Move servicing checks and repairs off the UI thread and remove blocking WPF calls from shared operation notifications.
+- Show Startup apps using the correct collection and command bindings, prevent double inversion of checkbox state, and expose a refresh action and loading status.
+- Share in-flight Startup and setup-wizard refresh tasks; disable Startup toggles during loading or an outstanding change.
+- Disable preview confirmation until state detection completes, await preview updates and ignore work from cancelled or replaced previews.
+- Forward live restore-point and tweak-action phases to the activity display and persistent operation log.
+- Add regression coverage for the deadlock, timeouts, Startup bindings, Apply completion, and persisted Startup toggles in simulation.
+- Supply missing Arabic messages for feature/network refresh failures and scan cancellation.
+
+## [1.0.5] - 2026-10-23
+
+### Fixed
+- Keep navigation responsive while history, backup files, restore points and activity logs load in the background. Preserve the visible history until a complete refresh is available.
+- Remove blocking restore-point queries from startup, the setup wizard, profile refreshes and restore operations; show loading indicators for history and restore tools.
+- Coalesce repeated history, DNS and feature refresh requests while a request is already running.
+- Bound restore-point PowerShell queries, drain both output streams asynchronously and terminate timed-out process trees.
+- Read service status in the background after service changes, and post engine log updates without synchronously waiting for WPF.
+- Scan tweak state with up to four concurrent probes; prevent overlapping scans and reset scan controls on failure or cancellation.
+
 ## [Unreleased]
+
+### Audit remediation
+- Persist script rollback plans across restarts; retain failed undo records for retry; serialize journal operations; reject conflicting tweak selections before writes.
+- Check native service/task failures, back up deleted scheduled-task XML, restore typed/default registry snapshot values, and block file deletion in simulation.
+- Verify script-backed state where a probe exists; do not infer script success from a registry marker or force GUI cards to Applied.
+- Repair Features binding/notifications and script-only disable actions. Capture optional-feature baselines, support cancellation and longer servicing timeouts, expose OpenSSH/AutoLogon/classic panels, and journal toolbox changes.
+- Complete configuration profile sections in CLI (apps, features, staged apply/undo, DNS and update mode) with preflight validation and shared GUI/CLI JSON names.
+- Load all DNS providers with IPv6, selected-adapter changes, opt-in DoH and actual DNS-query benchmarking. Filter automatic provider selection to eligible unfiltered choices.
+- Add current-user Appx selection/removal with explicit data-loss confirmation and Store links; expose service controls and managed power-plan removal.
+- Expand apps to 242 entries, separate the high-risk svchost tweak (142 total), mark BitLocker irreversible and capture Defender consent before changing it.
+- Stage upstream imports in a fresh proposal directory; pin 68 upstream keys in an unconditional parity manifest. Keep remaining exclusions and VM-validation limits explicit.
+- Remove fabricated minimum memory savings from real-mode reporting; fix registry export hive names, default values and QWORD byte ordering, and disclose omitted non-registry actions.
 
 ### Added
 - *Settings → Updates*: a manual **Check for updates** button. It contacts GitHub only when clicked, shows the latest version, and links to the release page. It never downloads or installs an update automatically.
-- *Tools → Power Plan*: switch between Balanced and the hidden Ultimate Performance plan. Switching to Balanced restores the Windows default without deleting power schemes.
+- *Tools → Power Plan*: switch between Balanced and the hidden Ultimate Performance plan. A separate remove command deletes only the WinVelo managed plan.
 - *Tools*: an official O&O ShutUp10++ link. WinVelo opens the vendor page only and never downloads or runs the binary.
-- `performance.system.storage-sense-disable`: port the missing WinUtil Storage Sense disable tweak. The catalog now has 141 tweaks.
+- `performance.system.storage-sense-disable`: port the missing WinUtil Storage Sense disable tweak. The catalog now has 142 tweaks.
 
 ### Changed
 - Updated `docs/UPSTREAM.md` to the October 19, 2026 WinUtil audit (`7514faf`), with honest counts for ported tweaks, UI controls, and the curated 36-app catalog.

@@ -1,4 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using WinVelo.Core.Models;
 using WinVelo.Core.Safety;
@@ -28,8 +32,39 @@ public sealed class PowerShellActionHandler : IActionHandler, IUndoAwareActionHa
             return new ActionResult { Success = false, Message = "Blocked: " + blockedByServicingGuard };
         }
 
-
         string targetId = $"powershell://{tweakId}/{actionIndex}";
+        var undo = context.PendingScriptUndo ?? (undoActions.Count > 0 ? undoActions.Where(a => CanHandle(a.Type)).ToList() : null);
+        if (action.CaptureRegistryState)
+        {
+            if (string.IsNullOrWhiteSpace(action.Hive) || string.IsNullOrWhiteSpace(action.Key) || action.ValueName == null)
+                return ActionResult.Fail("Registry capture target is missing.");
+            bool existed = context.Registry.ValueExists(action.Hive, action.Key, action.ValueName);
+            undo = new List<ActionItem>
+            {
+                new()
+                {
+                    Type = "Registry",
+                    Hive = action.Hive,
+                    Key = action.Key,
+                    ValueName = action.ValueName,
+                    Operation = existed ? "Set" : "DeleteValue",
+                    ValueKind = existed ? context.Registry.GetValueKind(action.Hive, action.Key, action.ValueName) : null,
+                    Data = existed ? JsonSerializer.SerializeToElement(context.Registry.GetValue(action.Hive, action.Key, action.ValueName)) : null
+                }
+            };
+        }
+        if (!context.IsDryRun && context.Shell.SupportsSystemQueries && !string.IsNullOrWhiteSpace(action.CaptureUndoScript))
+        {
+            var capture = await context.Shell.ExecutePowerShellAsync(action.CaptureUndoScript, 30, context.CancellationToken);
+            if (!capture.Success) return ActionResult.Fail("Could not capture script baseline: " + capture.StdErr);
+            try
+            {
+                var scripts = JsonSerializer.Deserialize<List<string>>(capture.StdOut);
+                if (scripts == null || scripts.Count == 0) return ActionResult.Fail("Script baseline was empty.");
+                undo = scripts.Select(script => new ActionItem { Type = "PowerShell", Operation = "Execute", Script = script, TimeoutSeconds = action.TimeoutSeconds ?? 60 }).ToList();
+            }
+            catch (JsonException) { return ActionResult.Fail("Script baseline was not valid JSON."); }
+        }
 
         var journalRecord = new JournalActionRecord
         {
@@ -39,7 +74,7 @@ public sealed class PowerShellActionHandler : IActionHandler, IUndoAwareActionHa
             TargetIdentifier = targetId,
             ExistedBefore = false,
             PreviousData = null,
-            UndoActions = undoActions.Where(a => CanHandle(a.Type)).ToList(),
+            UndoActions = undo,
             IsBaseline = true,
             AppliedAtUtc = DateTime.UtcNow
         };
@@ -54,7 +89,7 @@ public sealed class PowerShellActionHandler : IActionHandler, IUndoAwareActionHa
             try
             {
                 int timeout = action.TimeoutSeconds.HasValue && action.TimeoutSeconds.Value > 0 ? action.TimeoutSeconds.Value : 60;
-                PowerShellResult result = await context.Shell.ExecutePowerShellAsync(action.Script, timeout);
+                PowerShellResult result = await context.Shell.ExecutePowerShellAsync(action.Script, timeout, context.IsUndoOperation ? CancellationToken.None : context.CancellationToken);
                 if (!result.Success)
                 {
                     string errorDetail = result.TimedOut
@@ -103,43 +138,38 @@ public sealed class PowerShellActionHandler : IActionHandler, IUndoAwareActionHa
             return new ActionResult { Success = true, Message = "Dry run: PowerShell undo simulated." };
         }
 
-        if (record.UndoActions is { Count: > 0 })
-        {
-            var undoContext = new ExecutionContext
-            {
-                Registry = context.Registry, Services = context.Services, Tasks = context.Tasks, Shell = context.Shell,
-                Journal = context.Journal, BackupDirectory = context.BackupDirectory, IsDryRun = context.IsDryRun,
-                IsUndoOperation = true
-            };
-            foreach (var action in record.UndoActions)
-            {
-                if (!CanHandle(action.Type)) return ActionResult.Fail("Invalid script rollback action.");
-                var result = await ExecuteAsync(action, record.TweakId, record.ActionIndex, undoContext);
-                if (!result.Success) return result;
-            }
-            return ActionResult.Ok("Executed the saved PowerShell rollback plan.");
-        }
+        var undoActions = record.UndoActions;
+        if (undoActions == null && !string.IsNullOrWhiteSpace(record.PreviousData))
+            undoActions = new List<ActionItem> { new() { Type = "PowerShell", Operation = "Execute", Script = record.PreviousData, TimeoutSeconds = 60 } };
 
-        if (!string.IsNullOrWhiteSpace(record.PreviousData))
+        if (undoActions is { Count: > 0 })
         {
             try
             {
-                PowerShellResult result = await context.Shell.ExecutePowerShellAsync(record.PreviousData, 60);
-                if (!result.Success)
+                foreach (var action in undoActions)
                 {
-                    string errorDetail = result.TimedOut
-                        ? "Undo script timed out."
-                        : !string.IsNullOrWhiteSpace(result.StdErr)
-                            ? result.StdErr.Trim()
-                            : $"Exited with code {result.ExitCode}";
-                    return new ActionResult { Success = false, Message = $"PowerShell undo failed: {errorDetail}" };
+                    if (action.Type is "Registry" or "Policy")
+                    {
+                        var restore = await new RegistryActionHandler().ExecuteAsync(action, record.TweakId, record.ActionIndex, context);
+                        if (!restore.Success) return restore;
+                        continue;
+                    }
+                    if (!CanHandle(action.Type)) return ActionResult.Fail("Invalid script rollback action.");
+                    string? blocked = ServicingGuard.CheckAction(action);
+                    if (blocked != null) return ActionResult.Fail("Blocked rollback: " + blocked);
+                    if (string.IsNullOrWhiteSpace(action.Script)) return ActionResult.Fail("Rollback script is empty.");
+                    PowerShellResult result = await context.Shell.ExecutePowerShellAsync(action.Script, action.TimeoutSeconds ?? 60);
+                    if (!result.Success)
+                    {
+                        string errorDetail = result.TimedOut
+                            ? "Undo script timed out."
+                            : !string.IsNullOrWhiteSpace(result.StdErr)
+                                ? result.StdErr.Trim()
+                                : $"Exited with code {result.ExitCode}";
+                        return new ActionResult { Success = false, Message = $"PowerShell undo failed: {errorDetail}" };
+                    }
                 }
-
-                return new ActionResult
-                {
-                    Success = true,
-                    Message = !string.IsNullOrWhiteSpace(result.StdOut) ? result.StdOut.Trim() : "PowerShell undo completed successfully."
-                };
+                return ActionResult.Ok("PowerShell undo completed successfully.");
             }
             catch (Exception ex)
             {
@@ -147,7 +177,7 @@ public sealed class PowerShellActionHandler : IActionHandler, IUndoAwareActionHa
             }
         }
 
-        return new ActionResult { Success = false, Message = "No rollback script is saved for this PowerShell action. It has not been reverted." };
+        return ActionResult.Fail("This script has no recorded rollback plan. Its effects have not been restored.");
     }
 
     public ActionPreview Preview(ActionItem action, ExecutionContext context)

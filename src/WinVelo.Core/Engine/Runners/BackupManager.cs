@@ -6,6 +6,8 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using WinVelo.Core.Interfaces;
 using WinVelo.Core.Models;
+using WinVelo.Core.Engine.Handlers;
+using WinVelo.Core.Safety;
 
 namespace WinVelo.Core.Engine.Runners;
 
@@ -295,7 +297,11 @@ public sealed class BackupManager
                     else if (item.Data != null)
                     {
                         if (!_registry.KeyExists(hive, key)) _registry.CreateKey(hive, key);
-                        _registry.SetValue(hive, key, valueName, RestoreData(item.Data, item.ValueKind ?? "DWord"), item.ValueKind ?? "DWord");
+                        string? serialized = item.Data is JsonElement json
+                            ? json.ValueKind == JsonValueKind.String ? json.GetString() : json.GetRawText()
+                            : RegistryActionHandler.SerializeData(item.Data);
+                        object data = RegistryActionHandler.DeserializeData(serialized, item.ValueKind ?? "DWord");
+                        _registry.SetValue(hive, key, item.ValueName ?? string.Empty, data, item.ValueKind ?? "DWord");
                         onProgress?.Invoke($"[OK] Restored {hive}\\{key}\\{item.ValueName} = {item.Data}");
                     }
                 }
@@ -314,6 +320,9 @@ public sealed class BackupManager
                     try
                     {
                         _services.SetStartupType(item.Target, item.ValueKind);
+                        string? state = item.Data is JsonElement json ? json.GetString() : item.Data?.ToString();
+                        if (state == "Running") _services.StartService(item.Target);
+                        else if (state == "Stopped") _services.StopService(item.Target);
                         onProgress?.Invoke($"[OK] Restored service {item.Target} startup to {item.ValueKind}");
                     }
                     catch (Exception ex)

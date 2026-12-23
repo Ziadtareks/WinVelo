@@ -302,7 +302,7 @@ public sealed partial class MainViewModel : ObservableObject
             case "History" or "Backups":
                 ActiveTab = "History";
                 CurrentPage = HistoryVM;
-                HistoryVM.RefreshHistory();
+                _ = HistoryVM.RefreshHistoryAsync();
                 break;
             case "Settings":
                 ActiveTab = "Settings";
@@ -331,7 +331,12 @@ public sealed partial class MainViewModel : ObservableObject
                 ToolsVM.SelectTool("DNS");
                 CurrentPage = ToolsVM;
                 break;
-            case "Config" or "Fixes":
+            case "Config":
+                ActiveTab = "Tools";
+                ToolsVM.SelectTool("Configuration");
+                CurrentPage = ToolsVM;
+                break;
+            case "Fixes":
                 ActiveTab = "Tools";
                 ToolsVM.SelectTool("Fixes");
                 CurrentPage = ToolsVM;
@@ -433,12 +438,17 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void ExportConfig()
     {
-        ConfigDialogText = System.Text.Json.JsonSerializer.Serialize(new
+        ConfigDialogText = WinVelo.Core.Profiles.ConfigManager.ExportConfigJson(new WinVelo.Core.Profiles.WinVeloConfig
         {
-            Version = WinVelo.Core.AppInfo.Version,
             ExportedAtUtc = DateTime.UtcNow,
-            SelectedTweaks = TweaksVM.GetSelectedTweakIds()
-        }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            SelectedTweaks = TweaksVM.GetSelectedTweakIds(),
+            SelectedApps = InstallVM.GetSelectedAppKeys(),
+            SelectedFeatures = ConfigVM.GetSelectedFeatureKeys(),
+            SelectedDns = ToolsVM.ToolboxVM.DnsProviders.FirstOrDefault(p => p.IsActive)?.Id,
+            DnsAdapterIndex = ToolsVM.ToolboxVM.DnsProviders.Any(p => p.IsActive) ? ToolsVM.ToolboxVM.SelectedDnsAdapter?.Index : null,
+            UseDnsOverHttps = ToolsVM.ToolboxVM.DnsProviders.Any(p => p.IsActive) && ToolsVM.ToolboxVM.UseDnsOverHttps,
+            UpdatesMode = ToolsVM.UpdatesVM.GetSelectedModeString()
+        });
         IsConfigDialogOpen = true;
     }
 
@@ -551,7 +561,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (_tweakService == null) return;
 
-        var unfinished = _tweakService.GetUnfinishedSessions();
+        var unfinished = await Task.Run(() => _tweakService.GetUnfinishedSessions());
         if (unfinished.Count > 0)
         {
             _unfinishedSessions = unfinished.ToList();

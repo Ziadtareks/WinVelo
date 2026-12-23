@@ -147,10 +147,10 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
 
     public bool CanConfirmPreview => !RequiresIrreversibleAcknowledgement || IsIrreversibleAcknowledged;
 
+    private int _previewGeneration;
+    private string _selectionFingerprint = string.Empty;
     private Func<List<TweakDefinition>, Task>? _onConfirmedCallback;
     private Action? _onCancelledCallback;
-    private string _selectionFingerprint = string.Empty;
-    private int _previewGeneration;
 
     // RESULT DIALOG PROPERTIES
     [ObservableProperty]
@@ -282,7 +282,7 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
         RefreshIrreversibleState();
     }
 
-    public async Task OpenPreviewAsync(
+    public Task OpenPreviewAsync(
         string title,
         string description,
         string notice,
@@ -293,8 +293,7 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
         Action? onCancelled = null,
         IReadOnlyList<ExcludedPresetTweak>? excludedTweaks = null)
     {
-        int previewGeneration = ++_previewGeneration;
-
+        int generation = System.Threading.Interlocked.Increment(ref _previewGeneration);
         PreviewTitle = title;
         PreviewDescription = description;
         PreviewNotice = notice;
@@ -388,27 +387,19 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
 
         UpdateSummary();
 
-        _ = Task.Run(async () =>
+        PreviewLoadTask = Task.Run(async () =>
         {
             foreach (var item in previewList)
             {
-                if (_previewGeneration != previewGeneration)
-                {
-                    return;
-                }
-
+                if (generation != System.Threading.Volatile.Read(ref _previewGeneration)) return;
                 try
                 {
                     var state = _tweakService != null
                         ? await _tweakService.DetectTweakStateAsync(item.Tweak)
                         : TweakState.NotApplied;
-                    System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
+                    await OnUiAsync(() =>
                     {
-                        if (_previewGeneration != previewGeneration)
-                        {
-                            return;
-                        }
-
+                        if (generation != _previewGeneration || !IsPreviewOpen) return;
                         if (isUndo)
                         {
                             item.StateText = state switch
@@ -420,7 +411,6 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
                             item.StateBg = "#1E3A8A";
                             item.StateFg = "#60A5FA";
                             item.IsAlreadyApplied = false;
-                            item.IsSelected = true;
                         }
                         else
                         {
@@ -438,21 +428,18 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
                                     item.StateBg = "#451A03";
                                     item.StateFg = "#F59E0B";
                                     item.IsAlreadyApplied = false;
-                                    item.IsSelected = true;
                                     break;
                                 case TweakState.NotApplied:
                                     item.StateText = LocalizationManager.T("Not applied");
                                     item.StateBg = "#1E222D";
                                     item.StateFg = "#94A3B8";
                                     item.IsAlreadyApplied = false;
-                                    item.IsSelected = true;
                                     break;
                                 default:
                                     item.StateText = LocalizationManager.T("Can't verify");
                                     item.StateBg = "#1E222D";
                                     item.StateFg = "#94A3B8";
                                     item.IsAlreadyApplied = false;
-                                    item.IsSelected = true;
                                     break;
                             }
                         }
@@ -462,17 +449,24 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
                 catch { }
             }
 
-            System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
+            await OnUiAsync(() =>
             {
-                if (_previewGeneration != previewGeneration)
-                {
-                    return;
-                }
-
+                if (generation != _previewGeneration) return;
                 IsPreviewLoading = false;
                 UpdateSummary();
             });
         });
+
+        return Task.CompletedTask;
+    }
+
+    public Task PreviewLoadTask { get; private set; } = Task.CompletedTask;
+
+    private static Task OnUiAsync(Action action)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.CheckAccess()) { action(); return Task.CompletedTask; }
+        return dispatcher.InvokeAsync(action).Task;
     }
 
     private bool CanExecuteConfirmPreview() => CanConfirmPreview;
@@ -496,6 +490,7 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
             return;
         }
 
+        System.Threading.Interlocked.Increment(ref _previewGeneration);
         IsPreviewOpen = false;
         IsIrreversibleAcknowledged = false;
 
@@ -517,6 +512,7 @@ public sealed partial class UnifiedExecutionDialogViewModel : ObservableObject
     [RelayCommand]
     public void CancelPreview()
     {
+        System.Threading.Interlocked.Increment(ref _previewGeneration);
         IsPreviewOpen = false;
         IsIrreversibleAcknowledged = false;
         _onCancelledCallback?.Invoke();

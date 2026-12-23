@@ -13,7 +13,7 @@
   <a href="https://github.com/Ziadtareks/WinVelo/actions/workflows/build-and-test.yml"><img src="https://github.com/Ziadtareks/WinVelo/actions/workflows/build-and-test.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/Ziadtareks/WinVelo/releases/latest"><img src="https://img.shields.io/github/v/release/Ziadtareks/WinVelo?color=2563EB&label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4.svg" alt="Windows 10 | 11">
-  <img src="https://img.shields.io/badge/tweaks-141-10B981.svg" alt="141 tweaks">
+  <img src="https://img.shields.io/badge/tweaks-142-10B981.svg" alt="142 tweaks">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License"></a>
 </p>
 
@@ -106,8 +106,8 @@ Never turn off your antivirus to run WinVelo. Code signing is planned ([docs/REL
 |---|---|
 | **Home** | System status: administrator rights, restore point, number of WinVelo changes and servicing health. It also holds the presets. |
 | **Presets** | Recommended, Privacy, AI & Copilot, Clean UI, Performance and Gaming, each with a *Standard* and a *Full* level. A preview shows every tweak before anything is applied, plus a "Not included" list that explains what was left out and why. |
-| **Tweaks** | All 141 tweaks, searchable and filterable by category, risk (Safe, Low, Medium, High) and status (Applied, Partial, Not applied, Can't verify). **Simple mode** shows only Safe and Low tweaks that have strong evidence. |
-| **Apps** | Install 36 popular apps in one go with `winget` (or Chocolatey). |
+| **Tweaks** | All 142 tweaks, searchable and filterable by category, risk (Safe, Low, Medium, High) and status (Applied, Partial, Not applied, Can't verify). **Simple mode** shows only Safe and Low tweaks that have strong evidence. |
+| **Apps** | Install 242 popular apps in one go with `winget` (or Chocolatey). |
 | **Tools** | Startup apps, Windows services, cleaner, DNS benchmark and switcher, common fixes, Windows Update settings, optional features, restore points, power plans and an O&O ShutUp10++ link. |
 | **History** | Every session WinVelo ran, with one-click undo. |
 | **Languages** | English and Arabic, with a full right-to-left layout. You can switch in **Settings › Language**. |
@@ -180,10 +180,15 @@ $zip = "WinVelo-v<version>-portable.zip"
 
 `winvelo-cli.exe` ships in the same zip. It runs in **simulation mode by default**. Add `--real-mode` to change the real system.
 
+Double-clicking it without arguments opens an interactive prompt. Enter `--help` to see commands and `exit` to close it. You can also start this prompt explicitly with `winvelo-cli --interactive`. Each command chooses its own mode; simulation state is recreated for each command. Read-only `--detect-all` and `--dns-status` inspect the real PC by default; add `--test-mode` for simulated queries.
+
 ```powershell
 winvelo-cli --list                                # list all tweaks
 winvelo-cli --info privacy.advertising.advertising-id   # details and exact changes
 winvelo-cli --detect-all                          # read-only status of every tweak
+winvelo-cli --dns-status                          # adapters, active DNS and enabled IP protocols
+winvelo-cli --dns Google --adapter 16 --dry-run    # preview only; replace 16 with your adapter index
+winvelo-cli --dns Google --adapter 16 --real-mode  # apply to that adapter from an elevated terminal
 winvelo-cli --preset privacy --dry-run            # preview a preset
 winvelo-cli --tweak ui.explorer.show-file-extensions --apply --real-mode
 winvelo-cli --tweak ui.explorer.show-file-extensions --undo --real-mode
@@ -191,6 +196,8 @@ winvelo-cli --diagnostics WinVelo-Diagnostics.zip # anonymised bundle for bug re
 ```
 
 Run `winvelo-cli --help` for every option.
+
+`--dry-run` takes precedence over execution flags and previews changes. DNS changes respect disabled IP protocols, verify the resulting Windows settings, and preserve a rollback baseline. `--doh` requests DNS over HTTPS for a provider that supports it; unsupported Windows versions report a specific error. In the GUI, resetting DNS to DHCP also works when the DoH checkbox was previously selected.
 
 ---
 
@@ -212,6 +219,8 @@ dotnet run --project src/WinVelo.App/WinVelo.App.csproj -- --test-mode
 # build the portable package into dist\
 .\build\publish.ps1
 ```
+
+Ordinary tests do not open the desktop app. The FlaUI suite is disabled unless `WINVELO_ALLOW_DESKTOP_UI_TESTS=1` is explicitly set. CI enables it only in the isolated GitHub Windows UI job. Run that suite on a dedicated Windows runner or VM because it opens windows and can take input focus.
 
 ### Adding a tweak
 

@@ -118,7 +118,7 @@ public sealed class MemoryOptimizerService : IMemoryOptimizerService
         return Task.Run(() =>
         {
             var beforeStatus = new MEMORYSTATUSEX();
-            GlobalMemoryStatusEx(beforeStatus);
+            if (!GlobalMemoryStatusEx(beforeStatus)) throw new InvalidOperationException("Could not read memory usage.");
 
             ulong beforeAvail = beforeStatus.ullAvailPhys;
             ulong totalPhys = beforeStatus.ullTotalPhys;
@@ -136,6 +136,7 @@ public sealed class MemoryOptimizerService : IMemoryOptimizerService
             // 3. Trim process working sets (EmptyWorkingSet)
             int currentPid = Process.GetCurrentProcess().Id;
             int trimmedCount = 0;
+            long estimatedWorkingSetFreed = 0;
 
             try
             {
@@ -148,6 +149,9 @@ public sealed class MemoryOptimizerService : IMemoryOptimizerService
                         if (proc.Id <= 4 || proc.Id == currentPid) continue;
                         if (proc.HasExited) continue;
 
+                        long ws = 0;
+                        try { ws = proc.WorkingSet64; } catch { }
+
                         IntPtr hProc = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_SET_QUOTA, false, proc.Id);
                         if (hProc != IntPtr.Zero)
                         {
@@ -156,6 +160,10 @@ public sealed class MemoryOptimizerService : IMemoryOptimizerService
                                 if (EmptyWorkingSet(hProc))
                                 {
                                     trimmedCount++;
+                                    if (ws > 50 * 1024 * 1024)
+                                    {
+                                        estimatedWorkingSetFreed += (long)(ws * 0.4);
+                                    }
                                 }
                             }
                             finally
@@ -175,7 +183,7 @@ public sealed class MemoryOptimizerService : IMemoryOptimizerService
 
             // 4. Measure After
             var afterStatus = new MEMORYSTATUSEX();
-            GlobalMemoryStatusEx(afterStatus);
+            if (!GlobalMemoryStatusEx(afterStatus)) throw new InvalidOperationException("Could not read memory usage after the operation.");
 
             ulong afterAvail = afterStatus.ullAvailPhys;
             double afterUsedGb = Math.Max(0.1, (totalPhys - afterAvail) / (1024.0 * 1024 * 1024));
@@ -185,6 +193,10 @@ public sealed class MemoryOptimizerService : IMemoryOptimizerService
             if (afterAvail > beforeAvail)
             {
                 bytesFreed = (long)(afterAvail - beforeAvail);
+            }
+            else
+            {
+                bytesFreed = 0;
             }
 
             string formatted = FormatBytes(bytesFreed);

@@ -77,7 +77,7 @@ public sealed partial class ConfigViewModel : ObservableObject
 
         _runner.OnLog += msg =>
         {
-            System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
+            System.Windows.Application.Current?.Dispatcher?.InvokeAsync(() =>
             {
                 ConfigLogs.Add(msg);
                 if (ConfigLogs.Count > 150) ConfigLogs.RemoveAt(0);
@@ -94,6 +94,7 @@ public sealed partial class ConfigViewModel : ObservableObject
         foreach (var f in features)
         {
             _allFeatures.Add(f);
+            f.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(FeatureDefinition.IsSelected)) UpdateSelectedCount(); };
         }
 
         LegacyPanels.Clear();
@@ -136,6 +137,17 @@ public sealed partial class ConfigViewModel : ObservableObject
     private void UpdateSelectedCount()
     {
         SelectedFeaturesCount = _allFeatures.Count(f => f.IsSelected);
+    }
+
+    private Task? _featureRefreshTask;
+    [RelayCommand]
+    public Task RefreshFeatureStatesAsync() => _featureRefreshTask is { IsCompleted: false }
+        ? _featureRefreshTask : _featureRefreshTask = RefreshFeatureStatesCoreAsync();
+
+    private async Task RefreshFeatureStatesCoreAsync()
+    {
+        try { await _featureService.RefreshStatusAsync(_allFeatures); }
+        catch (Exception ex) { StatusMessage = LocalizationManager.T("Unable to refresh features: {0}", ex.Message); }
     }
 
     private bool CanExecuteAction() => !IsBusy;
@@ -301,6 +313,7 @@ public sealed partial class ConfigViewModel : ObservableObject
     private async Task ConfirmOpenSshAsync()
     {
         IsOpenSshConfirmOpen = false;
+        if (!WinVelo.App.Services.AppAdminGuard.EnsureAdmin("configure OpenSSH Server")) return;
         IsBusy = true;
         try
         {

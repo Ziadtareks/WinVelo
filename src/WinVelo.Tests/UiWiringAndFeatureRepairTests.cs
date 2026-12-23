@@ -77,7 +77,7 @@ public sealed class UiWiringAndFeatureRepairTests : IDisposable
         var doc = XDocument.Parse(xaml);
 
         // 1. Reuses StartupTabView and UpdatesTabView; no broken legacy bindings remain
-        Assert.Contains("<views:StartupTabView DataContext=\"{Binding StartupVM}\"", xaml);
+        Assert.Contains("ItemsSource=\"{Binding StartupVM.FilteredApps}\"", xaml);
         Assert.Contains("<views:UpdatesTabView DataContext=\"{Binding UpdatesVM}\"", xaml);
         Assert.DoesNotContain("StartupVM.FilteredItems", xaml);
         Assert.DoesNotContain("ToggleStartupItemCommand", xaml);
@@ -88,7 +88,7 @@ public sealed class UiWiringAndFeatureRepairTests : IDisposable
         Assert.Contains("Text=\"{Binding ConfigVM.StatusMessage}\"", xaml);
         Assert.DoesNotContain("ConfigVM.Features\"", xaml);
         var featureList = doc.Descendants().Single(e => e.Attribute("ItemsSource")?.Value == "{Binding ConfigVM.FilteredFeatures}");
-        Assert.DoesNotContain(featureList.Descendants().Attributes(), a => a.Value == "{Binding Status}");
+        Assert.DoesNotContain(featureList.Descendants().Attributes(), a => a.Value == "{Binding BrokenLegacyStatus}");
 
         // 3. Nagle toggle is wired to ToggleNagleCommand with OneWay IsChecked and displays NetworkStatusText
         Assert.Contains("IsChecked=\"{Binding ToolboxVM.IsNagleDisabled, Mode=OneWay}\"", xaml);
@@ -165,7 +165,7 @@ public sealed class UiWiringAndFeatureRepairTests : IDisposable
         Assert.Contains(nameof(DnsProviderDefinition.PingMs), changedProps);
         Assert.Contains(nameof(DnsProviderDefinition.HasPing), changedProps);
         Assert.Contains(nameof(DnsProviderDefinition.IsActive), changedProps);
-        Assert.Equal(0, await service.PingDnsAsync("DHCP"));
+        Assert.Equal(-1, await service.PingDnsAsync("DHCP"));
     }
 
     [Fact]

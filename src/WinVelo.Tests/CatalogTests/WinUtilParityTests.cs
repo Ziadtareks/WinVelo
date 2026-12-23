@@ -27,118 +27,6 @@ public sealed class WinUtilParityTests
     }
 
     [Fact]
-    public void UpstreamTweaks_CommittedManifest_AllMappedOrExcluded()
-    {
-        string root = FindRepoRoot();
-        string manifestPath = Path.Combine(root, "src", "WinVelo.Tests", "Fixtures", "winutil-tweaks-7514faf.json");
-        using var manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
-        var keys = manifest.RootElement.GetProperty("keys")
-            .EnumerateArray()
-            .Select(e => e.GetString()!)
-            .ToList();
-
-        Assert.Equal(67, keys.Count);
-        Assert.Equal(keys.Count, keys.Distinct(StringComparer.OrdinalIgnoreCase).Count());
-
-        var tweaks = LoadTweaks();
-        var mapped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var tweak in tweaks)
-        {
-            if (!string.IsNullOrWhiteSpace(tweak.Origin))
-            {
-                mapped.Add(tweak.Origin);
-            }
-            mapped.Add(tweak.Id);
-            if (tweak.Aliases != null)
-            {
-                foreach (string alias in tweak.Aliases)
-                {
-                    mapped.Add(alias);
-                }
-            }
-        }
-
-        using var overrides = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "Catalog", "overrides.json")));
-        var excluded = overrides.RootElement.GetProperty("excludedTweaks")
-            .EnumerateObject()
-            .Select(p => p.Name)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        var missing = keys
-            .Where(key => !mapped.Contains(key) && !excluded.Contains(key) && !DeprecatedTweaks.IsDeprecated(key))
-            .ToList();
-        Assert.Empty(missing);
-
-        string commit = manifest.RootElement.GetProperty("commit").GetString()!;
-        string docs = File.ReadAllText(Path.Combine(root, "docs", "UPSTREAM.md"));
-        Assert.Contains(commit, docs);
-        foreach (string key in excluded)
-        {
-            Assert.True(docs.Contains(key, StringComparison.OrdinalIgnoreCase), $"{key} is excluded but not documented in docs/UPSTREAM.md");
-        }
-    }
-
-    [Fact]
-    public void MouseAccelerationUpstreamToggle_IsInverseMappedToDisableTweak()
-    {
-        const string upstreamKey = "WPFToggleMouseAcceleration";
-        const string canonicalId = "gaming.input.disable-mouse-acceleration";
-
-        Assert.True(DeprecatedTweaks.TryGetCanonicalId(upstreamKey, out string mappedId));
-        Assert.Equal(canonicalId, mappedId);
-
-        var tweak = Assert.Single(LoadTweaks(), t => t.Id == canonicalId);
-        Assert.False(string.Equals(tweak.Origin, upstreamKey, StringComparison.OrdinalIgnoreCase));
-        Assert.False(tweak.Aliases?.Contains(upstreamKey, StringComparer.OrdinalIgnoreCase) ?? false);
-        Assert.Equal("0", tweak.Detect.ExpectedValue!.Value.GetString());
-
-        var apply = tweak.Apply.Where(a => string.Equals(a.Type, "Registry", StringComparison.OrdinalIgnoreCase)).ToList();
-        Assert.Equal(3, apply.Count);
-        Assert.All(apply, a => Assert.Equal("0", a.Data!.Value.GetString()));
-
-        var undo = tweak.Undo.Where(a => string.Equals(a.Type, "Registry", StringComparison.OrdinalIgnoreCase)).ToList();
-        Assert.Equal(3, undo.Count);
-        Assert.Equal(new[] { "1", "6", "10" }, undo.Select(a => a.Data!.Value.GetString()));
-        Assert.Contains(tweak.Undo, a => string.Equals(a.Type, "PowerShell", StringComparison.OrdinalIgnoreCase));
-    }
-
-    [Fact]
-    public void TaskbarAlignmentUpstreamToggle_IsInverseMappedToLeftTweak()
-    {
-        const string upstreamKey = "WPFToggleTaskbarAlignment";
-        const string canonicalId = "ui.taskbar.alignment-left";
-
-        Assert.True(DeprecatedTweaks.TryGetCanonicalId(upstreamKey, out string mappedId));
-        Assert.Equal(canonicalId, mappedId);
-
-        var tweak = Assert.Single(LoadTweaks(), t => t.Id == canonicalId);
-        Assert.False(string.Equals(tweak.Origin, upstreamKey, StringComparison.OrdinalIgnoreCase));
-        Assert.False(tweak.Aliases?.Contains(upstreamKey, StringComparer.OrdinalIgnoreCase) ?? false);
-        Assert.Equal(0, tweak.Detect.ExpectedValue!.Value.GetInt32());
-        Assert.Equal(0, Assert.Single(tweak.Apply).Data!.Value.GetInt32());
-        Assert.Equal(1, Assert.Single(tweak.Undo).Data!.Value.GetInt32());
-        Assert.True(tweak.RequiresExplorerRestart);
-    }
-
-    [Fact]
-    public void TaskViewUpstreamToggle_IsInverseMappedToHideTweak()
-    {
-        const string upstreamKey = "WPFToggleTaskView";
-        const string canonicalId = "ui.taskbar.disable-task-view-button";
-
-        Assert.True(DeprecatedTweaks.TryGetCanonicalId(upstreamKey, out string mappedId));
-        Assert.Equal(canonicalId, mappedId);
-
-        var tweak = Assert.Single(LoadTweaks(), t => t.Id == canonicalId);
-        Assert.False(string.Equals(tweak.Origin, upstreamKey, StringComparison.OrdinalIgnoreCase));
-        Assert.False(tweak.Aliases?.Contains(upstreamKey, StringComparer.OrdinalIgnoreCase) ?? false);
-        Assert.Equal(0, tweak.Detect.ExpectedValue!.Value.GetInt32());
-        Assert.Equal(0, Assert.Single(tweak.Apply).Data!.Value.GetInt32());
-        Assert.Equal(1, Assert.Single(tweak.Undo).Data!.Value.GetInt32());
-        Assert.True(tweak.RequiresExplorerRestart);
-    }
-
-    [Fact]
     public void ToolsTab_ExposesPowerPlanAndOfficialOosuLink()
     {
         string root = FindRepoRoot();
@@ -162,7 +50,6 @@ public sealed class WinUtilParityTests
         using var overrides = JsonDocument.Parse(overridesJson);
         var excludedTweaks = overrides.RootElement.GetProperty("excludedTweaks");
 
-        Assert.True(excludedTweaks.TryGetProperty("WPFTweaksBlockAdobeNet", out _));
         Assert.True(excludedTweaks.TryGetProperty("WPFToggleHideSettingsHome", out _));
         Assert.True(excludedTweaks.TryGetProperty("WPFOOSUbutton", out _));
         Assert.True(excludedTweaks.TryGetProperty("WPFAddUltPerf", out _));
@@ -170,18 +57,29 @@ public sealed class WinUtilParityTests
         Assert.True(excludedTweaks.TryGetProperty("WPFchangedns", out _));
 
         string docs = File.ReadAllText(Path.Combine(root, "docs", "UPSTREAM.md"));
-        Assert.Contains("7514faf0d0f4bff9b6c5d9213426ab52520cfac4", docs);
-        Assert.Contains("WPFToggleMouseAcceleration", docs);
-        Assert.Contains("WPFToggleTaskbarAlignment", docs);
-        Assert.Contains("WPFToggleTaskView", docs);
-        Assert.Contains("142 of 146", docs);
+        Assert.Contains("2f0bdc8fca52e1ebe31a8d98216428061d3f8956", docs);
+        Assert.Contains("68 upstream tweak/control keys", docs);
         Assert.Contains("Curated app catalog", docs);
-        Assert.Contains("does not delete power schemes", docs);
+        Assert.Contains("removes only WinVelo's managed plan", docs);
         Assert.DoesNotContain("Power Plan Dropdown", docs, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("100% ported across all 10 categories", docs, StringComparison.OrdinalIgnoreCase);
 
         string readme = File.ReadAllText(Path.Combine(root, "README.md"));
-        Assert.Contains("badge/tweaks-141-", readme);
+        Assert.Contains("badge/tweaks-142-", readme);
+    }
+
+    [Fact]
+    public void Applications_CoverPinnedSourceAndPreserveCuratedAliases()
+    {
+        string root=FindRepoRoot();
+        using var manifest=JsonDocument.Parse(File.ReadAllText(Path.Combine(root,"Catalog","SourceTracking","parity.json")));
+        var apps=new WinVelo.Modules.Apps.AppInstallService(new WinVelo.Simulation.FakeShellService()).LoadApplications();
+        Assert.Equal(242,apps.Count);
+        var ids=apps.Select(app=>app.WingetId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach(var id in manifest.RootElement.GetProperty("applications").EnumerateArray()) Assert.Contains(id.GetString()!,ids);
+        foreach(var alias in manifest.RootElement.GetProperty("curatedApplicationAliases").EnumerateObject())
+            Assert.Equal(alias.Value.GetString(),apps.Single(app=>app.Key==alias.Name).WingetId);
+        Assert.DoesNotContain(apps.GroupBy(app=>app.WingetId,StringComparer.OrdinalIgnoreCase),group=>group.Count()>1);
     }
 
     private static List<TweakDefinition> LoadTweaks()

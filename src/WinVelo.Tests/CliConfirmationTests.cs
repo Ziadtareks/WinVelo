@@ -22,7 +22,7 @@ public sealed class CliConfirmationTests
         try
         {
             Console.SetOut(output);
-            int code = await Program.Main(new[] { command, value, action, "--dry-run", "--test-mode", "--yes" });
+            int code = await Program.Main(new[] { command, value, action, "--dry-run", "--test-mode" });
             Assert.Equal(0, code);
             Assert.Contains("[DRY RUN PREVIEW]", output.ToString());
             Assert.DoesNotContain("[EXECUTE]", output.ToString());

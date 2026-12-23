@@ -1,3 +1,4 @@
+using WinVelo.Modules.Apps;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -39,6 +40,21 @@ public static class Program
 {
     public static async Task<int> Main(string[] args)
     {
+        try
+        {
+            args = CliHost.Normalize(args);
+            if (args.Contains("--interactive") || args.Length == 0 && !Console.IsInputRedirected)
+                return await CliHost.RunInteractiveAsync(Console.In, Console.Out, Main);
+            var previousCatalog = CatalogSource.Default;
+            try { return await RunCommandAsync(args); }
+            finally { CatalogSource.SetDefault(previousCatalog); }
+        }
+        catch (OperationCanceledException) { Console.Error.WriteLine("[CANCELLED] Operation cancelled."); return 130; }
+        catch (Exception ex) { Console.Error.WriteLine("[ERROR] " + ex.Message); return 1; }
+    }
+
+    private static async Task<int> RunCommandAsync(string[] args)
+    {
         Console.WriteLine("========================================");
         Console.WriteLine($"         WinVelo CLI {WinVelo.Core.AppInfo.DisplayVersion}".PadRight(40));
         Console.WriteLine("========================================");
@@ -54,7 +70,8 @@ public static class Program
         bool isDetectAll = HasFlag(args, "--detect-all");
         // Only --real-mode changes the real system. --detect-all only reads, so it inspects the real PC by default.
         // (--self-test used to switch to real mode on its own; it now needs --real-mode like every other change.)
-        bool isRealMode = HasFlag(args, "--real-mode") || (isDetectAll && !isTestMode);
+        bool isReadOnlyQuery = isDetectAll || HasFlag(args, "--dns-status");
+        bool isRealMode = HasFlag(args, "--real-mode") || (isReadOnlyQuery && !isTestMode);
         bool isDryRun = HasFlag(args, "--dry-run");
         bool isRun = IsModifyingCommand(args);
 
@@ -65,7 +82,7 @@ public static class Program
             Console.WriteLine("[MODE] REAL-MODE ACTIVE — Operating directly against host OS.");
 
             // Strict Elevation Check: Only required for modifying operations
-            if (!isDetectAll && !AdminPrivilegeHelper.IsRunningAsAdministrator())
+            if (!isReadOnlyQuery && !isDryRun && !AdminPrivilegeHelper.IsRunningAsAdministrator())
             {
                 Console.ForegroundColor = ConsoleColor.Red;
                 Console.WriteLine("\n[ERROR] Administrator privileges are required to run WinVelo CLI in real-mode.");
@@ -182,6 +199,28 @@ public static class Program
             shell = new FakeShellService();
         }
 
+        if (args.Contains("--dns-status"))
+        {
+            var dns = new DnsService(shell);
+            var adapters = await dns.GetAdaptersAsync();
+            int arg = Array.IndexOf(args, "--adapter");
+            if (arg >= 0) adapters = adapters.Where(a => a.Index == int.Parse(args[arg + 1])).ToArray();
+            if (adapters.Count == 0) { Console.Error.WriteLine("[ERROR] No matching active network adapter."); return 1; }
+            foreach (var adapter in adapters)
+            {
+                if (isTestMode) Console.WriteLine($"[DNS] Adapter {adapter.Index}: simulated DNS state.");
+                else
+                {
+                    var state = await dns.ReadAdapterStateAsync(adapter.Index);
+                    string? provider = await dns.GetCurrentProviderIdAsync(adapter.Index);
+                    Console.WriteLine($"[DNS] Adapter {adapter.Index}; IPv4 enabled={state.IPv4Enabled}; IPv6 enabled={state.IPv6Enabled}; Provider={provider ?? "custom/unknown"}");
+                    Console.WriteLine("IPv4: " + string.Join(", ", state.IPv4Servers));
+                    Console.WriteLine("IPv6: " + string.Join(", ", state.IPv6Servers));
+                }
+            }
+            return 0;
+        }
+
         if (isRealMode && isRun && !isDryRun) AppDataMigrator.Migrate();
 
         int diagIdx = Array.FindIndex(args, a => string.Equals(a, "--diagnostics", StringComparison.OrdinalIgnoreCase) || a.StartsWith("--diagnostics=", StringComparison.OrdinalIgnoreCase));
@@ -241,7 +280,7 @@ public static class Program
             new PowerShellActionHandler()
         };
 
-        StateDetector detector = new(registry, services, tasks);
+        StateDetector detector = new(registry, services, tasks, shell);
         DryRunEngine dryRun = new(handlers, context);
         TweakRunner runner = new(handlers, context, restore, detector);
         IOperationRunner opRunner = new OperationRunner();
@@ -439,7 +478,7 @@ public static class Program
         if (featureIdx >= 0 && featureIdx < args.Length - 1)
         {
             string featureKey = args[featureIdx + 1];
-            IFeatureService featureService = new FeatureService(shell);
+            IFeatureService featureService = new FeatureService(shell, journal);
             var features = featureService.LoadFeatures();
             var targetFeature = features.FirstOrDefault(f => string.Equals(f.Key, featureKey, StringComparison.OrdinalIgnoreCase));
 
@@ -482,6 +521,8 @@ public static class Program
                 ? new[] { "UserTemp", "WindowsTemp", "UpdateCache", "CrashDumps" }
                 : new[] { category };
 
+            string[] allowedCategories = { "UserTemp", "WindowsTemp", "UpdateCache", "CrashDumps" };
+            if (cats.Any(c => !allowedCategories.Contains(c, StringComparer.OrdinalIgnoreCase))) { Console.Error.WriteLine("[ERROR] Unknown cleanup category."); return 1; }
             if (isDryRun)
             {
                 Console.WriteLine($"[DRY RUN PREVIEW] Would clean: {string.Join(", ", cats)}. No files deleted.");
@@ -499,7 +540,7 @@ public static class Program
         if (dnsIdx >= 0 && dnsIdx < args.Length - 1)
         {
             string dnsId = args[dnsIdx + 1];
-            IDnsService dnsService = new DnsService(shell);
+            var dnsService = new DnsService(shell, journal);
             var providers = dnsService.GetProviders();
             var provider = providers.FirstOrDefault(p =>
                 string.Equals(p.Id, dnsId, StringComparison.OrdinalIgnoreCase) ||
@@ -511,16 +552,18 @@ public static class Program
                 return 1;
             }
 
-            if (isDryRun)
-            {
-                Console.WriteLine($"[DRY RUN PREVIEW] Would set DNS to {provider.Name}. No changes made.");
-                return 0;
-            }
+            int adapterArg = Array.IndexOf(args, "--adapter");
+            int? index = adapterArg >= 0 ? int.Parse(args[adapterArg + 1]) : null;
+            bool doh = args.Contains("--doh");
+            _ = DnsService.BuildApplyScript(provider, index ?? 1, doh);
+            if (isDryRun) { Console.WriteLine($"[DRY RUN PREVIEW] Would set DNS to {provider.Name}, adapter {index?.ToString() ?? "automatic"}, DoH={doh}. No changes made."); return 0; }
             if (!CheckConfirmationGate(args, $"Changing DNS to {provider.Name}")) return 1;
-            Console.WriteLine($"[EXECUTE] Setting DNS to {provider.Name} ({provider.PrimaryDns}, {provider.SecondaryDns})...");
-            bool success = await dnsService.ApplyDnsAsync(provider);
-            Console.WriteLine($"[RESULT] {(success ? "Success" : "Failed")}");
-            return success ? 0 : 1;
+            Console.WriteLine($"[EXECUTE] Setting DNS to {provider.Name}...");
+            var result = index is int selected
+                ? await dnsService.ApplyDnsWithResultAsync(provider, selected, doh)
+                : await dnsService.ApplyDnsWithResultAsync(provider, doh);
+            Console.WriteLine($"[RESULT] {(result.Success ? "Success" : "Failed")}: {result.Message}");
+            return result.Success ? 0 : 1;
         }
 
         // 5. Updates Mode: --update-mode <Default|Security|DisableAll>
@@ -534,13 +577,9 @@ public static class Program
                 return 1;
             }
 
-            IUpdateModeService updateService = new UpdateModeService(registry, services, tasks);
-            if (isDryRun)
-            {
-                Console.WriteLine($"[DRY RUN PREVIEW] Would set update mode to {mode}. No changes made.");
-                return 0;
-            }
+            if (isDryRun) { Console.WriteLine($"[DRY RUN PREVIEW] Would set update mode to {mode}. No changes made."); return 0; }
             if (!CheckConfirmationGate(args, $"Changing Windows Update mode to {mode}")) return 1;
+            IUpdateModeService updateService = new UpdateModeService(registry, services, tasks, journal);
             Console.WriteLine($"[EXECUTE] Applying update mode: {mode}...");
             var report = await updateService.ApplyModeAsync(mode, opRunner);
             Console.WriteLine($"[RESULT] {report.Summary}");
@@ -553,16 +592,8 @@ public static class Program
         {
             string fixId = args[fixIdx + 1];
             IFixService fixService = new FixService(shell);
-            if (!fixService.GetAvailableFixes().Any(f => f.Id.Equals(fixId, StringComparison.OrdinalIgnoreCase)))
-            {
-                Console.WriteLine($"[ERROR] Fix not found: {fixId}");
-                return 1;
-            }
-            if (isDryRun)
-            {
-                Console.WriteLine($"[DRY RUN PREVIEW] Would run fix {fixId}. No changes made.");
-                return 0;
-            }
+            if (!fixService.GetAvailableFixes().Any(f => f.Id.Equals(fixId, StringComparison.OrdinalIgnoreCase))) { Console.Error.WriteLine("[ERROR] Unknown fix: " + fixId); return 1; }
+            if (isDryRun) { Console.WriteLine($"[DRY RUN PREVIEW] Would run fix {fixId}. No changes made."); return 0; }
             if (!CheckConfirmationGate(args, $"Running system fix {fixId}")) return 1;
             Console.WriteLine($"[EXECUTE] Running system fix: {fixId}...");
             var report = await fixService.RunFixAsync(fixId, opRunner);
@@ -591,8 +622,17 @@ public static class Program
 
             Console.WriteLine($"[INFO] Config contains: {config.SelectedTweaks.Count} tweaks, {config.SelectedApps.Count} apps, {config.SelectedFeatures.Count} features, DNS: {config.SelectedDns ?? "Default"}, Updates: {config.UpdatesMode ?? "Default"}");
 
-            var keySet = new HashSet<string>(config.SelectedTweaks, StringComparer.OrdinalIgnoreCase);
-            var targetTweaks = catalog.Where(t => keySet.Contains(t.Id) || (t.Origin != null && keySet.Contains(t.Origin))).ToList();
+            var appService = new AppInstallService(shell);
+            var featureService = new FeatureService(shell, journal);
+            var dnsService = new DnsService(shell, journal);
+            var plan = ConfigurationPlan.Resolve(config, catalog, appService.LoadApplications(), featureService.LoadFeatures(), dnsService.GetProviders());
+            if (plan.Errors.Count > 0)
+            {
+                foreach (var error in plan.Errors) Console.WriteLine("[ERROR] " + error);
+                return 1;
+            }
+            var targetTweaks = plan.ApplyTweaks;
+            Console.WriteLine($"[PLAN] Apply {targetTweaks.Count}, undo {plan.UndoTweaks.Count}, install {plan.Apps.Count}, enable features {plan.Features.Count}, DNS {plan.Dns?.Name ?? "unchanged"}, updates {plan.Updates?.ToString() ?? "unchanged"}");
 
             if (isDryRun || !isRun)
             {
@@ -634,9 +674,41 @@ public static class Program
                         Console.WriteLine($"[Failed] {res.TweakId}: {res.Message ?? "Execution failed."}");
                     }
                 }
+                int failures = report.FailedCount;
+                if (failures == 0)
+                {
+                    foreach (var tweak in plan.UndoTweaks)
+                    {
+                        var undo = await runner.UndoTweakAsync(tweak);
+                        Console.WriteLine($"[UNDO] {tweak.Id}: {undo.Message}");
+                        if (!undo.Success) failures++;
+                    }
+                    if (plan.Apps.Count > 0)
+                    {
+                        var apps = await appService.InstallAppsAsync(plan.Apps, "WinGet", opRunner);
+                        Console.WriteLine("[APPS] " + apps.Summary); failures += apps.FailedCount;
+                    }
+                    if (plan.Features.Count > 0)
+                    {
+                        var features = await featureService.EnableFeaturesAsync(plan.Features, opRunner);
+                        Console.WriteLine("[FEATURES] " + features.Summary); failures += features.FailedCount;
+                    }
+                    if (plan.Dns != null)
+                    {
+                        var dnsResult = config.DnsAdapterIndex is int index
+                            ? await dnsService.ApplyDnsWithResultAsync(plan.Dns, index, config.UseDnsOverHttps)
+                            : await dnsService.ApplyDnsWithResultAsync(plan.Dns, config.UseDnsOverHttps);
+                        Console.WriteLine("[DNS] " + (dnsResult.Success ? "Applied: " : "Failed: ") + dnsResult.Message); if (!dnsResult.Success) failures++;
+                    }
+                    if (plan.Updates is UpdateProfileMode mode)
+                    {
+                        var updates = await new UpdateModeService(registry, services, tasks, journal).ApplyModeAsync(mode, opRunner);
+                        Console.WriteLine("[UPDATES] " + updates.Summary); failures += updates.FailedCount;
+                    }
+                }
                 FinishShellChanges(AppliedTweaks(targetTweaks, report), context);
-                Console.WriteLine($"Applied {report.AppliedCount} of {report.TotalRequested} — {report.FailedCount} failed");
-                return report.FailedCount == 0 ? 0 : 1;
+                Console.WriteLine($"Configuration completed with {failures} failure(s).");
+                return failures == 0 ? 0 : 1;
             }
         }
 
@@ -659,8 +731,8 @@ public static class Program
             return 0;
         }
 
-        Console.WriteLine("\n[NOTE] Use --help to view available commands.");
-        return 0;
+        Console.Error.WriteLine("[ERROR] No operation selected. Use --help.");
+        return 1;
     }
 
     private static bool HasFlag(string[] args, string flag) =>
@@ -1563,6 +1635,9 @@ public static class Program
 
     private static void PrintUsage()
     {
+        Console.WriteLine("  --interactive                   Keep the CLI open and enter commands interactively");
+        Console.WriteLine("  --dns-status [--adapter <index>] Read current DNS and enabled IP protocols");
+        Console.WriteLine("  --dns <provider> [--adapter <index>] [--doh] [--dry-run]");
         Console.WriteLine("Usage:");
         Console.WriteLine("  winvelo-cli --info <tweakId>             Show detailed technical specification and exact changes");
         Console.WriteLine("  winvelo-cli --self-test --level 1        HKCU apply/undo self-test (simulation; add --real-mode for this PC)");

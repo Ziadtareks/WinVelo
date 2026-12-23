@@ -45,6 +45,7 @@
                                FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}"
                                TextWrapping="Wrap" Margin="0,0,0,20" />
 
+                    <Button AutomationProperties.AutomationId="Tool_Appx" AutomationProperties.Name="{loc:Tr Tools_Appx}" Content="{loc:Tr Tools_Appx}" Command="{Binding SelectToolCommand}" CommandParameter="Appx" Style="{DynamicResource ModernSecondaryBtn}" HorizontalAlignment="Left" Margin="0,0,0,14" Padding="14,6" />
                     <!-- Group 1: System & Boot -->
                     <TextBlock Text="{loc:Tr Tools_GroupSystemBoot}"
                                FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold"
@@ -501,7 +502,59 @@
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
-                <views:StartupTabView DataContext="{Binding StartupVM}" Margin="-24,-12,-24,-24" />
+                <StackPanel>
+                    <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,12">
+                        <DockPanel LastChildFill="False">
+                            <StackPanel DockPanel.Dock="Left">
+                                <TextBlock Text="{loc:Tr Startup_StartupApplicationsManager}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="{loc:Tr Tools_ReviewAppsThatLaunchAutomatically}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <Button DockPanel.Dock="Right" Content="↻" AutomationProperties.Name="Refresh startup applications"
+                                    AutomationProperties.AutomationId="RefreshStartupButton" Command="{Binding StartupVM.RefreshCommand}"
+                                    Style="{DynamicResource ModernSecondaryBtn}" Margin="8,0,0,0" />
+                            <Button DockPanel.Dock="Right" Content="{loc:Tr Startup_OptimizeStartupApps}"
+                                    AutomationProperties.Name="Optimize Startup Apps"
+                                    Style="{DynamicResource ModernPrimaryBtn}"
+                                    Command="{Binding StartupVM.OptimizeStartupCommand}" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+
+                    <ProgressBar Height="3" IsIndeterminate="True" Margin="0,0,0,8" Visibility="{Binding StartupVM.IsLoading, Converter={StaticResource BoolToVisConverter}}" />
+                    <TextBlock Text="{Binding StartupVM.StatusMessage}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding StartupVM.FilteredApps}" IsEnabled="{Binding StartupVM.IsReady}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                        BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,6">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock Text="{Binding Command}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Background="{DynamicResource StatusDefaultBgBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Impact, Converter={StaticResource Tr}, StringFormat={loc:Tr Tools_Impact0}}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        </Border>
+                                        <controls:CommandCheckBox Grid.Column="3" IsChecked="{Binding IsEnabled, Mode=OneWay}"
+                                                  AutomationProperties.Name="{Binding Name, StringFormat='Toggle startup for {0}'}"
+                                                  AutomationProperties.AutomationId="{Binding Name, StringFormat='StartupToggle_{0}'}"
+                                                  IsEnabled="{Binding IsNotToggling}"
+                                                  Style="{DynamicResource ModernCheckBox}"
+                                                  Command="{Binding DataContext.StartupVM.ToggleAppCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                  CommandParameter="{Binding}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
             </Border>
 
             <!-- ==================== 2. SERVICES ==================== -->
@@ -526,16 +579,19 @@
                         </StackPanel>
                     </Border>
 
+                    <TextBlock Text="{Binding ToolboxVM.Status}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
                     <ItemsControl ItemsSource="{Binding ToolboxVM.ServicesList}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
                                         BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,0,0,8">
                                     <Grid>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="10" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
@@ -548,6 +604,12 @@
                                         <Border Grid.Column="3" Background="{DynamicResource StatusDefaultBgBrush}" BorderBrush="{DynamicResource StatusDefaultBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,3" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding StartupType, StringFormat={loc:Tr Tools_Startup0}}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                         </Border>
+                                        <StackPanel Grid.Row="1" Grid.ColumnSpan="5" Orientation="Horizontal" Margin="0,8,0,0">
+                                            <ComboBox AutomationProperties.Name="{loc:Tr Tools_ServiceStartup}" ItemsSource="{Binding StartupTypes}" SelectedItem="{Binding StartupType}" MinWidth="120"/>
+                                            <Button AutomationProperties.Name="{loc:Tr Tools_ApplyStartup}" Content="{loc:Tr Tools_ApplyStartup}" Command="{Binding DataContext.ToolboxVM.SetServiceStartupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="8,0" Style="{DynamicResource ModernSecondaryBtn}"/>
+                                            <Button AutomationProperties.Name="{loc:Tr Tools_StartService}" Content="{loc:Tr Tools_StartService}" Command="{Binding DataContext.ToolboxVM.StartServiceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Style="{DynamicResource ModernSecondaryBtn}"/>
+                                            <Button AutomationProperties.Name="{loc:Tr Tools_StopService}" Content="{loc:Tr Tools_StopService}" Command="{Binding DataContext.ToolboxVM.StopServiceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="8,0" Style="{DynamicResource ModernSecondaryBtn}"/>
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
@@ -644,20 +706,26 @@
                             <StackPanel Grid.Column="0" Margin="0,0,16,0">
                                 <TextBlock Text="{loc:Tr Tools_SecureDnsLatencyBenchmark}" FontSize="{StaticResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                 <TextBlock Text="{loc:Tr Tools_TestResponseTimesToMajor}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,6" />
-                                <TextBlock Text="{Binding ToolboxVM.DnsStatusText}" FontSize="12" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" />
+                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,4" />
+                                <TextBlock AutomationProperties.AutomationId="DnsStatusText" Text="{Binding ToolboxVM.DnsStatusText}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource AccentPrimaryBrush}" />
                             </StackPanel>
                             <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="{loc:Tr Tools_BenchmarkAll}" AutomationProperties.Name="Benchmark All DNS Providers" Style="{DynamicResource ModernSecondaryBtn}"
                                         Command="{Binding ToolboxVM.BenchmarkAllDnsCommand}" Margin="0,0,8,0" />
                                 <Button Content="{loc:Tr Tools_ApplyFastest}" AutomationProperties.Name="Apply Fastest DNS" Style="{DynamicResource ModernPrimaryBtn}"
                                         Command="{Binding ToolboxVM.ApplyFastestDnsCommand}" Margin="0,0,8,0" />
-                                <Button Content="{loc:Tr Tools_ResetToDhcp}" AutomationProperties.Name="Reset DNS to DHCP" Style="{DynamicResource ModernGhostBtn}"
+                                <Button AutomationProperties.AutomationId="ResetDnsButton" Content="{loc:Tr Tools_ResetToDhcp}" AutomationProperties.Name="Reset DNS to DHCP" Style="{DynamicResource ModernGhostBtn}"
                                         Command="{Binding ToolboxVM.ResetDnsToDhcpCommand}" MinHeight="36" Padding="12,6" />
                             </WrapPanel>
                         </Grid>
                     </Border>
 
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                        <TextBlock Text="{loc:Tr Tools_NetworkAdapter}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <ComboBox ItemsSource="{Binding ToolboxVM.DnsAdapters}" DisplayMemberPath="Name"
+                                  SelectedItem="{Binding ToolboxVM.SelectedDnsAdapter}" MinWidth="220" AutomationProperties.Name="DNS network adapter" />
+                        <CheckBox AutomationProperties.AutomationId="UseDnsOverHttpsCheckBox" AutomationProperties.Name="{loc:Tr Tools_UseDoh}" Content="{loc:Tr Tools_UseDoh}" IsChecked="{Binding ToolboxVM.UseDnsOverHttps}" Margin="16,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
                     <!-- Nagle's Algorithm Toggle -->
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
                             BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,0,0,12">
@@ -712,10 +780,10 @@
                                                            FontSize="11" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
                                             </WrapPanel>
                                         </StackPanel>
-                                        <Button Grid.Column="1" Content="{loc:Tr Tools_Ping}" AutomationProperties.Name="{Binding Name, StringFormat='Ping {0}'}" Style="{DynamicResource ModernGhostBtn}" VerticalAlignment="Center" MinHeight="36" Padding="12,6"
+                                        <Button Grid.Column="1" Content="{loc:Tr Tools_TestDns}" AutomationProperties.Name="{Binding Name, StringFormat='Ping {0}'}" Style="{DynamicResource ModernGhostBtn}" VerticalAlignment="Center"
                                                 Command="{Binding DataContext.ToolboxVM.TestDnsLatencyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}" />
-                                        <Button Grid.Column="3" Content="{loc:Tr Tools_Apply}" AutomationProperties.Name="{Binding Name, StringFormat='Apply {0} DNS'}" Style="{DynamicResource ModernSecondaryBtn}" VerticalAlignment="Center"
+                                        <Button Grid.Column="3" AutomationProperties.AutomationId="{Binding Id, StringFormat='ApplyDns_{0}'}" Content="{loc:Tr Tools_Apply}" AutomationProperties.Name="{Binding Name, StringFormat='Apply {0} DNS'}" Style="{DynamicResource ModernSecondaryBtn}" VerticalAlignment="Center"
                                                 Command="{Binding DataContext.ToolboxVM.ApplyDnsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}" />
                                     </Grid>
@@ -750,6 +818,8 @@
                         </StackPanel>
                     </Border>
 
+                    <Button AutomationProperties.Name="{loc:Tr Tools_AdditionalConfiguration}" Content="{loc:Tr Tools_AdditionalConfiguration}" Command="{Binding SelectToolCommand}" CommandParameter="Configuration"
+                            AutomationProperties.AutomationId="Tool_Configuration" Style="{DynamicResource ModernSecondaryBtn}" Margin="0,0,0,12" HorizontalAlignment="Left" />
                     <ItemsControl ItemsSource="{Binding ToolboxVM.FixesList}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
@@ -798,6 +868,12 @@
                 <views:UpdatesTabView DataContext="{Binding UpdatesVM}" Margin="-16,-12,-16,-12" />
             </Border>
 
+            <Border>
+                <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers><DataTrigger Binding="{Binding ActiveTool}" Value="Configuration"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                </Style></Border.Style>
+                <views:ConfigTabView DataContext="{Binding ConfigVM}" />
+            </Border>
             <!-- ==================== 7. OPTIONAL FEATURES ==================== -->
             <Border>
                 <Border.Style>
@@ -850,9 +926,9 @@
                                             <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                             <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
-                                        <Border Grid.Column="2" CornerRadius="4" Padding="8,3" VerticalAlignment="Center"
-                                                Background="{DynamicResource StatusDefaultBgBrush}" BorderBrush="{DynamicResource StatusDefaultBorderBrush}" BorderThickness="1">
-                                            <TextBlock Text="{Binding Category, Converter={StaticResource Tr}}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <Border Grid.Column="2" CornerRadius="4" Padding="6,2" VerticalAlignment="Center"
+                                                Background="{DynamicResource StatusDefaultBgBrush}">
+                                            <TextBlock Text="{Binding Status, Converter={StaticResource Tr}}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                         </Border>
                                     </Grid>
                                 </Border>
@@ -889,6 +965,7 @@
                                 </Border>
                                 <TextBlock Text="{Binding RestoreStatusText}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,4" />
                             </WrapPanel>
+                            <ProgressBar Height="3" IsIndeterminate="True" Margin="0,0,0,8" Visibility="{Binding IsRefreshingRestoreInfo, Converter={StaticResource BoolToVisConverter}}" />
 
                             <WrapPanel Orientation="Horizontal">
                                 <TextBox MinWidth="240" Width="340" MinHeight="36"
@@ -958,6 +1035,7 @@
                                 <Button Grid.Row="2" Content="{loc:Tr Tools_EnableUltimatePerformance}" AutomationProperties.Name="Enable Ultimate Performance power plan"
                                         Style="{DynamicResource ModernPrimaryBtn}" HorizontalAlignment="Left"
                                         Command="{Binding ApplyPowerPlanCommand}" CommandParameter="Ultimate Performance" />
+                                <Button Grid.Row="2" AutomationProperties.Name="{loc:Tr Tools_RemoveManagedPlan}" Content="{loc:Tr Tools_RemoveManagedPlan}" Command="{Binding ApplyPowerPlanCommand}" CommandParameter="Remove Ultimate Performance" Style="{DynamicResource ModernSecondaryBtn}" HorizontalAlignment="Right" />
                             </Grid>
                         </Border>
                     </controls:ResponsiveUniformGrid>
@@ -967,6 +1045,19 @@
                         <TextBlock Text="{Binding PowerPlanStatusText}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
                     </Border>
                     <TextBlock Text="{loc:Tr Tools_PowerPlanNote}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+            <Border>
+                <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding ActiveTool}" Value="Appx"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                <StackPanel DataContext="{Binding AppxVM}">
+                    <TextBlock Text="{loc:Tr Tools_Appx}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="{loc:Tr Tools_AppxWarning}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8"/>
+                    <CheckBox AutomationProperties.Name="{loc:Tr Tools_ConfirmAppx}" Content="{loc:Tr Tools_ConfirmAppx}" IsChecked="{Binding ConfirmRemoval}" Margin="0,8"/>
+                    <StackPanel Orientation="Horizontal"><Button AutomationProperties.Name="{loc:Tr Tools_RemoveSelected}" Content="{loc:Tr Tools_RemoveSelected}" Command="{Binding RemoveSelectedCommand}" Style="{DynamicResource ModernSecondaryBtn}"/><Button AutomationProperties.Name="{loc:Tr Tools_Refresh}" Content="{loc:Tr Tools_Refresh}" Command="{Binding RefreshCommand}" Margin="8,0" Style="{DynamicResource ModernSecondaryBtn}"/></StackPanel>
+                    <TextBlock Text="{Binding Status}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8"/>
+                    <ItemsControl ItemsSource="{Binding Packages}"><ItemsControl.ItemTemplate><DataTemplate>
+                        <DockPanel Margin="0,6"><Button AutomationProperties.Name="{loc:Tr Tools_Store}" DockPanel.Dock="Right" Content="{loc:Tr Tools_Store}" Command="{Binding DataContext.OpenStoreCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Style="{DynamicResource ModernSecondaryBtn}"/><TextBlock DockPanel.Dock="Right" Text="{Binding Status, Converter={StaticResource Tr}}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="10,0"/><CheckBox AutomationProperties.Name="{Binding Name}" Content="{Binding Name}" IsChecked="{Binding IsSelected}"/></DockPanel>
+                    </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
                 </StackPanel>
             </Border>
         </StackPanel>
