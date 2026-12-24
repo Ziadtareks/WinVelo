@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.8] - 2026-12-24
+
+### Changed
+- Merged all `v1.0.7` DNS, CLI, Startup, and UI-test fixes with rollback-hardening and desktop UI organization changes on `main`.
+- Reorganized desktop views (`Dashboard`, `Tools`, `History`, `Install`, `Tweaks`, `Settings`, and the execution preview dialog) with updated theme tokens and layout polish.
+
+### Fixed
+- Hardened rollback and journal durability: serialized apply, undo, and session rollback operations across app and CLI processes via `.operation.lock`, reconciled session rollbacks against persisted journal state, added subset-tweak session rollback with shell/Explorer notifications, and preserved legacy `v1.0.1` `key|value` journal compatibility.
+- Hardened action handlers (`PowerShellActionHandler`, `RegistryActionHandler`, `ServiceActionHandler`), `BackupManager`, `DryRunEngine`, and `WindowsTaskSchedulerService` XML validation; guarded `WindowsSettingNotifier` during test mode.
+- Preserved CLI `--dry-run` preview details, confirmation gates, and `v1.0.7` DNS/CLI/Startup regressions across 557 passing unit and integration tests.
+
 ## [1.0.7] - 2026-10-25
 
 ### Fixed
