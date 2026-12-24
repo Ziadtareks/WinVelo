@@ -43,7 +43,7 @@ There is nothing to install and you don't need to download .NET, because the run
 
 ### Verify your download
 
-Releases are normally built by GitHub Actions from the tagged source ([release workflow](.github/workflows/release.yml)), not on a developer PC. Exception: **v1.0.2 and v1.0.3 were built locally** because GitHub Actions is unavailable for the account, so they have no build attestation. Each release has three files:
+Releases are normally built by GitHub Actions from the tagged source ([release workflow](.github/workflows/release.yml)), not on a developer PC. Exception: **v1.0.2, v1.0.3, v1.0.7 and v1.0.8 were built locally** because GitHub Actions is unavailable for the account, so they have no build attestation. Each release has three files:
 
 | File | What it is |
 |---|---|
@@ -157,7 +157,7 @@ $zip = "WinVelo-v<version>-portable.zip"
 (Get-FileHash $zip -Algorithm SHA256).Hash -eq (Get-Content "$zip.sha256" -Raw).Split(' ')[0]
 ```
 
-إذا ظهرت `True` فالملف سليم ومطابق لما بناه GitHub Actions. التفاصيل في قسم [Verify your download](#verify-your-download).
+إذا ظهرت `True` فالملف سليم ومطابق للـ hash المنشور مع الإصدار. الإصدارات اللي بتتبني محليًا (v1.0.2 و v1.0.3 و v1.0.7 و v1.0.8) مالهاش attestation من GitHub Actions، والتحقق المتاح ليها هو SHA-256. التفاصيل في قسم [Verify your download](#verify-your-download).
 
 **تحذير SmartScreen أو برنامج الحماية:** البرنامج غير موقّع رقميًا بعد، لذلك قد يظهر *Windows protected your PC*؛ تحقّق من الملف أولًا ثم اضغط **More info** ثم **Run anyway**. قد تصنّف بعض برامج الحماية أدوات الضبط كـ«برامج غير مرغوبة» لأنها تغيّر السجل والخدمات؛ لا تعطّل برنامج الحماية، بل تحقّق من الـ hash وأبلغ الشركة عن إنذار خاطئ.
 

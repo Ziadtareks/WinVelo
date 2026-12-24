@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hardened action handlers (`PowerShellActionHandler`, `RegistryActionHandler`, `ServiceActionHandler`), `BackupManager`, `DryRunEngine`, and `WindowsTaskSchedulerService` XML validation; guarded `WindowsSettingNotifier` during test mode.
 - Preserved CLI `--dry-run` preview details, confirmation gates, and `v1.0.7` DNS/CLI/Startup regressions across 557 passing unit and integration tests.
 
+### Release
+- Portable package built locally from this source with `build\publish.ps1 -Version 1.0.8`; unsigned and without GitHub Actions build provenance attestation (SHA-256 files only), because GitHub Actions is unavailable for the account.
+
 ## [1.0.7] - 2026-10-25
 
 ### Fixed
